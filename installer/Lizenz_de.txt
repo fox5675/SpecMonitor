@@ -1,0 +1,108 @@
+﻿SPEC MONITOR – LIZENZ
+=====================
+
+Bitte lies diese Lizenz vollständig. Zustimmen kannst du erst, wenn
+du ganz nach unten gescrollt hast.
+
+
+TEIL 1 – SPEC MONITOR (MIT-Lizenz)
+----------------------------------
+
+Copyright (c) 2026 Fox (Fox-Tech)
+
+HINWEIS ZUR KI-UNTERSTÜTZUNG
+Spec Monitor (Server und App) wurde von Fox mit Unterstützung von
+künstlicher Intelligenz (Claude von Anthropic) entwickelt. Teile des
+Quellcodes, der Texte und der Dokumentation sind mit Hilfe dieser KI
+entstanden.
+
+Hiermit wird jeder Person, die eine Kopie dieser Software und der
+zugehörigen Dokumentationsdateien (die „Software“) erhält, kostenlos
+die Erlaubnis erteilt, uneingeschränkt mit der Software zu handeln,
+einschließlich und ohne Beschränkung der Rechte, sie zu benutzen, zu
+kopieren, zu verändern, zusammenzuführen, zu veröffentlichen, zu
+verbreiten, unterzulizenzieren und/oder zu verkaufen, und Personen,
+denen die Software überlassen wird, diese Rechte zu gewähren, unter
+den folgenden Bedingungen:
+
+Der obige Urheberrechtsvermerk, der Hinweis zur KI-Unterstützung und
+dieser Erlaubnisvermerk müssen in allen Kopien oder wesentlichen
+Teilen der Software enthalten sein.
+
+DIE SOFTWARE WIRD OHNE JEDE AUSDRÜCKLICHE ODER STILLSCHWEIGENDE
+GEWÄHRLEISTUNG ZUR VERFÜGUNG GESTELLT, EINSCHLIESSLICH, ABER NICHT
+BESCHRÄNKT AUF DIE GEWÄHRLEISTUNG DER MARKTGÄNGIGKEIT, DER EIGNUNG FÜR
+EINEN BESTIMMTEN ZWECK UND DER NICHTVERLETZUNG VON RECHTEN DRITTER. IN
+KEINEM FALL SIND DIE AUTOREN ODER URHEBERRECHTSINHABER FÜR ANSPRÜCHE,
+SCHÄDEN ODER ANDERE VERPFLICHTUNGEN HAFTBAR, OB AUS EINEM VERTRAG,
+EINER UNERLAUBTEN HANDLUNG ODER ANDERWEITIG, DIE SICH AUS ODER IN
+VERBINDUNG MIT DER SOFTWARE ODER DER NUTZUNG ODER ANDEREN GESCHÄFTEN
+MIT DER SOFTWARE ERGEBEN.
+
+
+TEIL 2 – WAS DIESES PROGRAMM AUF DEINEM PC MACHT
+------------------------------------------------
+
+Damit du genau weißt, was du installierst:
+
+- Spec Monitor Server liest Hardware-Sensoren aus (Temperaturen,
+  Auslastung, Takt, Lüfter, Laufwerke, Netzwerk) und schickt diese
+  Werte an die Spec-Monitor-App auf deinem Handy in deinem HEIMNETZ.
+- Er läuft mit Administratorrechten, weil das Auslesen der Sensoren
+  diese Rechte braucht.
+- Er legt zwei Freigaben in der Windows-Firewall an (TCP 48800,
+  UDP 48801), die nur Geräte aus deinem lokalen Netzwerk zulassen.
+  Die Firewall bleibt eingeschaltet.
+- Wenn du es auswählst, startet er automatisch mit Windows
+  (Aufgabenplanung).
+- Ein Handy muss erst mit einem 6-stelligen Code gekoppelt werden,
+  bevor es Daten bekommt. Es wird nichts ins Internet geschickt, und
+  es werden keine Daten gesammelt oder an Fox-Tech oder andere
+  weitergegeben.
+- Beim Deinstallieren werden das Programm, die Firewall-Freigaben und
+  der Autostart wieder entfernt.
+
+
+TEIL 3 – SOFTWARE VON DRITTEN
+-----------------------------
+
+Spec Monitor Server verwendet folgende Software anderer Autoren. Für
+deren Teile gelten weiterhin deren Lizenzen.
+
+LibreHardwareMonitorLib
+  Liest die Hardware-Sensoren aus.
+  Lizenz: Mozilla Public License 2.0 (MPL-2.0)
+  Quellcode: https://github.com/LibreHardwareMonitor/LibreHardwareMonitor
+  Lizenztext: https://www.mozilla.org/MPL/2.0/
+  Diese Bibliothek ist unverändert als ausführbare Datei enthalten.
+  Ihr Quellcode ist unter der obigen Adresse erhältlich.
+
+HidSharp (wird von LibreHardwareMonitorLib verwendet)
+  Lizenz: Apache License 2.0
+  Lizenztext: https://www.apache.org/licenses/LICENSE-2.0
+
+.NET Runtime (Microsoft), einschließlich System.Management
+  Lizenz: MIT-Lizenz
+  Quellcode: https://github.com/dotnet/runtime
+
+PawnIO (NICHT enthalten)
+  PawnIO ist der Treiber, über den LibreHardwareMonitorLib
+  CPU-Temperaturen, Takt und Mainboard-Lüfter ausliest. Er ist NICHT
+  Teil dieses Installers und wird NICHT von ihm installiert. Du
+  installierst ihn selbst von der offiziellen Webseite
+  https://pawnio.eu, wenn du das möchtest.
+  PawnIO steht unter der GNU General Public License v2 (oder später)
+  seines eigenen Autors (namazso). Quellcode:
+  https://github.com/namazso/PawnIO
+  Dieses Setup prüft nur, ob PawnIO installiert ist.
+
+
+TEIL 4 – HINWEIS ZU DEN SPRACHFASSUNGEN
+---------------------------------------
+
+Diese Lizenz gibt es auf Englisch und Deutsch. Bei Abweichungen
+zwischen beiden Fassungen gilt die englische Fassung.
+
+
+ENDE DER LIZENZ
+Du bist am Ende angekommen. Jetzt kannst du der Lizenz zustimmen.

@@ -1,0 +1,1505 @@
+<!DOCTYPE html>
+<!--
+  Spec Monitor App Official 0.1 – Anzeige
+  Entwickler: Fox, mit Unterstützung von KI (Claude)
+  Protokoll: siehe Official 0.1/PROTOKOLL.md
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spec Monitor</title>
+<style>
+  :root {
+    --bg: #000; --panel: rgba(11,11,16,.88); --line: #1b1b24;
+    --text: #f2f2f7; --dim: #7a7a8c;
+    --accent: #9b5cff; --accent2: #c79bff; --glow: rgba(155,92,255,.55);
+    --warn: #ffb648; --hot: #ff4d6a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", Roboto, system-ui, sans-serif; overflow: hidden;
+    -webkit-tap-highlight-color: transparent; user-select: none; }
+  #bg { position: fixed; inset: 0; background-size: cover; background-position: center; }
+  #bgdim { position: fixed; inset: 0; background: #000; }
+  #shift { position: fixed; inset: 0; transition: transform 2s ease; }
+  .view { position: absolute; inset: 0; transition: opacity .25s ease; }
+  .view.hidden { opacity: 0; pointer-events: none; visibility: hidden; }
+  .hidden { display: none !important; }
+  .view.hidden { display: block !important; }
+  .dim { color: var(--dim); }
+  button { font-family: inherit; }
+  .gear { position: absolute; top: 1.6vh; right: 1.4vw; z-index: 5; background: none; border: none; color: #4a4a58;
+    font-size: 4vh; padding: .6vh 1vh; cursor: pointer; line-height: 1; }
+  .gear:active { color: var(--accent2); }
+
+  /* ---------- Übersicht ---------- */
+  .wrap { display: grid; grid-template-columns: 1fr 1fr 0.9fr; gap: 1.6vw; padding: 2.2vw 2.6vw; }
+  .gauge { display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; border-radius: 2vh; min-width: 0; }
+  .gauge:active { background: rgba(255,255,255,.03); }
+  .hw-name { font-size: 2.3vh; letter-spacing: .18em; text-transform: uppercase; color: var(--dim);
+    margin-bottom: 1.6vh; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+  .ring { position: relative; width: min(30vw, 64vh); aspect-ratio: 1; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(135deg); }
+  .ring .track { stroke: var(--line); }
+  .ring .bar { stroke: url(#grad); transition: stroke-dashoffset .8s ease; filter: drop-shadow(0 0 1.2vh var(--glow)); }
+  .ring .bar.hot { stroke: var(--hot); filter: drop-shadow(0 0 1.2vh rgba(255,77,106,.6)); }
+  .center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .big-val { font-size: 15vh; font-weight: 200; line-height: 1; font-variant-numeric: tabular-nums; }
+  .big-val sup { font-size: 5vh; color: var(--dim); vertical-align: top; margin-left: .3vh; }
+  .small-val { font-size: 4.2vh; color: var(--accent2); margin-top: 1vh; font-variant-numeric: tabular-nums; }
+  .small-val.hot { color: var(--hot); }
+  .sub { display: flex; gap: 3vw; margin-top: 1.6vh; font-size: 2.3vh; color: var(--dim); }
+  .sub b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .hint { margin-top: 1vh; font-size: 1.7vh; letter-spacing: .2em; color: #4a4a58; }
+  .side { display: flex; flex-direction: column; gap: 1.4vh; justify-content: center; min-width: 0; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 1.6vh; padding: 1.8vh 2vh; }
+  .tile h3 { font-size: 1.8vh; letter-spacing: .3em; color: var(--dim); font-weight: 500; margin-bottom: 1vh; }
+  .big { font-size: 5.4vh; font-weight: 300; font-variant-numeric: tabular-nums; }
+  .big small { font-size: 2.4vh; color: var(--dim); margin-left: .5vh; }
+  .meter { height: .8vh; background: var(--line); border-radius: 1vh; margin-top: 1vh; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 1vh; transition: width .8s ease; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 1.5vh; font-size: 2.3vh; padding: .35vh 0; }
+  .row span { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row b { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4vh; }
+  .drive { padding: .7vh 0; cursor: pointer; }
+  .drive + .drive { border-top: 1px solid var(--line); }
+  .drive-head { display: grid; grid-template-columns: 1fr auto auto; gap: 1.6vh; align-items: baseline; font-size: 2.1vh; }
+  .drive-head .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .drive-head .act { color: var(--accent2); font-variant-numeric: tabular-nums; min-width: 6vh; text-align: right; }
+  .drive-head .dt { font-variant-numeric: tabular-nums; min-width: 6vh; text-align: right; }
+  .warm { color: var(--warn) !important; }
+  .hotc { color: var(--hot) !important; }
+  .drive .meter { margin-top: .6vh; height: .6vh; }
+  .drive .used { font-size: 1.6vh; color: var(--dim); margin-top: .4vh; }
+
+  /* ---------- Detailseite / Einstellungen ---------- */
+  .page { display: grid; grid-template-rows: auto 1fr; padding: 1.8vw 2.6vw; gap: 1.8vh; }
+  .phead { display: flex; align-items: center; gap: 2.4vw; border-bottom: 1px solid var(--line); padding-bottom: 1.6vh; }
+  .back { background: none; border: none; color: var(--accent2); font-size: 2.6vh; cursor: pointer; padding: 1vh 1.4vh 1vh 0; }
+  .phead h2 { font-size: 3.2vh; font-weight: 400; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tabs { display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 1.2vh; padding: .5vh; gap: .5vh; }
+  .tab { background: none; border: none; color: var(--dim); font-size: 2.1vh; padding: 1vh 2.2vh; border-radius: .9vh; cursor: pointer; }
+  .tab.active { background: #1d1d28; color: var(--text); }
+  .pbody { min-height: 0; display: grid; }
+  .pane { min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .info { display: grid; grid-template-columns: repeat(2, auto 1fr); gap: 1.1vh 1.8vh; font-size: 2.2vh; margin-bottom: 2vh; }
+  .info b { font-weight: 600; white-space: nowrap; }
+  .info span { color: var(--dim); }
+  .mgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6vh; }
+  .mtile { background: var(--panel); border: 1px solid var(--line); border-radius: 1.4vh; padding: 1.8vh 2vh; }
+  .mtile h4 { font-size: 2.2vh; font-weight: 600; margin-bottom: 1.2vh; }
+  .mbody { display: grid; grid-template-columns: 19vh auto 1fr; gap: 1.6vh; align-items: center; }
+  .mring { position: relative; width: 19vh; aspect-ratio: 1; }
+  .mring svg { width: 100%; height: 100%; transform: rotate(135deg); }
+  .mring .mv { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 3.2vh; font-weight: 300; font-variant-numeric: tabular-nums; }
+  .mring .mv small { font-size: 1.8vh; color: var(--dim); margin-left: .2vh; }
+  .axis { display: flex; flex-direction: column; justify-content: space-between; height: 17vh; font-size: 1.6vh; color: var(--dim); text-align: right; }
+  .graph { width: 100%; height: 17vh; }
+  .graph line { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .graph polyline { fill: none; stroke: var(--accent2); stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+  .graph polygon { fill: url(#gfill); }
+  .groups { columns: 3; column-gap: 1.4vh; }
+  .groups .tile { break-inside: avoid; margin-bottom: 1.4vh; }
+  .groups .row { font-size: 2.1vh; }
+  .mini { height: .5vh; background: var(--line); border-radius: 1vh; overflow: hidden; margin: -.1vh 0 .5vh; }
+  .mini i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+
+  /* ---------- Einstellungen ---------- */
+  .sets { columns: 2; column-gap: 1.6vh; }
+  .sets .tile { break-inside: avoid; margin-bottom: 1.6vh; }
+  .sets .tile h3 { margin-bottom: 1.6vh; }
+  .opt { display: flex; align-items: center; justify-content: space-between; gap: 2vh; font-size: 2.2vh; padding: .9vh 0; }
+  .opt + .opt { border-top: 1px solid var(--line); }
+  .opt > span { color: var(--dim); }
+  .btn { background: #15151d; border: 1px solid var(--line); color: var(--text); border-radius: 1.2vh;
+    font-size: 2.2vh; padding: 1.2vh 2.2vh; cursor: pointer; white-space: nowrap; }
+  .btn:active { background: #20202b; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .seg { display: flex; gap: .6vh; flex-wrap: wrap; justify-content: flex-end; }
+  .seg .btn { padding: 1vh 1.8vh; }
+  .seg .btn.on { border-color: var(--accent); color: var(--accent2); }
+  .sw { display: flex; gap: 1vh; }
+  .sw i { width: 4.4vh; height: 4.4vh; border-radius: 50%; border: .4vh solid transparent; cursor: pointer; }
+  .sw i.on { border-color: #fff; }
+  input[type=range] { width: 26vh; accent-color: var(--accent); }
+  select, input[type=text] { background: #15151d; border: 1px solid var(--line); color: var(--text); border-radius: 1vh;
+    font-size: 2.1vh; padding: 1vh 1.4vh; font-family: inherit; }
+  .about { font-size: 2.2vh; line-height: 1.7; }
+  .about b { color: var(--text); font-weight: 600; }
+  .note { font-size: 1.8vh; color: var(--dim); margin-top: .6vh; }
+
+  /* ---------- Einrichtung / Koppeln ---------- */
+  .setup { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1.3fr; gap: 4vw; padding: 5vh 5vw; align-items: center; }
+  .setup h1 { font-size: 6vh; font-weight: 300; }
+  .setup h1 b { color: var(--accent2); font-weight: 400; }
+  .setup h3 { font-size: 2.2vh; letter-spacing: .3em; color: var(--dim); font-weight: 500; margin-bottom: 1.4vh; }
+  .setup p { font-size: 2.2vh; margin-top: 1.4vh; line-height: 1.5; }
+  .list { display: flex; flex-direction: column; gap: 1vh; margin-bottom: 1.6vh; max-height: 34vh; overflow-y: auto; }
+  .pc { text-align: left; background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 1.4vh;
+    padding: 1.6vh 2vh; font-size: 2.6vh; cursor: pointer; }
+  .pc:active { border-color: var(--accent); }
+  .pc span { display: block; font-size: 1.8vh; color: var(--dim); margin-top: .4vh; }
+  .manual { display: flex; gap: 1vh; margin-top: 2vh; }
+  .manual input { flex: 1; }
+  #codeIn { width: 100%; font-size: 8vh; letter-spacing: .5em; text-align: center; background: #0b0b10; border: 1px solid var(--line);
+    color: var(--text); border-radius: 1.6vh; padding: 1.6vh; font-family: inherit; margin: 1.6vh 0; }
+  #codeIn::placeholder { color: #2a2a36; }
+  .row2 { display: flex; gap: 1.4vh; justify-content: flex-end; }
+  .err { color: var(--hot); min-height: 3vh; }
+
+  /* ---------- Warnungen / Nachtmodus ---------- */
+  #alertFrame { position: fixed; inset: 0; pointer-events: none; border: 1.2vh solid var(--hot); opacity: 0; z-index: 50; }
+  body.alert #alertFrame { animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
+  #alertMsg { position: fixed; top: 1.8vh; left: 50%; transform: translateX(-50%); z-index: 51; background: rgba(40,0,8,.92);
+    border: 1px solid var(--hot); color: #fff; font-size: 2.4vh; padding: 1vh 2.4vh; border-radius: 1.2vh; display: none; white-space: nowrap; }
+  body.alert #alertMsg { display: block; }
+  #nightDim { position: fixed; inset: 0; background: #000; pointer-events: none; opacity: 0; z-index: 40; transition: opacity 2s ease; }
+  .three { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 1.4vh; }
+  .three .big { font-size: 4.6vh; }
+  .net { cursor: pointer; }
+  .net .nv { font-size: 2.6vh; font-weight: 300; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.35; }
+  .net .nv i { font-style: normal; color: var(--accent2); }
+  .stepper { display: flex; align-items: center; gap: .8vh; }
+  .stepper .btn { padding: .8vh 1.8vh; }
+  .stepper b { min-width: 10vh; text-align: center; font-variant-numeric: tabular-nums; font-weight: 500; }
+
+  /* ---------- Sprachwahl ---------- */
+  .langpick { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; }
+  .langpick h1 { font-size: 7vh; font-weight: 300; } .langpick h1 b { color: var(--accent2); font-weight: 400; }
+  .langpick .btn { font-size: 3.4vh; padding: 2.4vh 6vh; min-width: 34vh; }
+  .langpick .row2 { gap: 3vh; margin-top: 2vh; }
+
+  /* ---------- Balken (für Themes ohne Ring) ---------- */
+  .gbar { display: none; height: .8vh; background: var(--line); border-radius: 1vh; overflow: hidden; }
+  .gbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .8s ease; }
+  .gbar.hot i { background: var(--hot); }
+
+  /* ===== gemeinsame Theme-Teile ===== */
+  .spark { width: 100%; height: 6vh; display: block; }
+  .spark polyline { fill: none; stroke: var(--accent2); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+  .spark polygon { fill: var(--accent); opacity: .16; }
+  .tov, .mov, .term-ov { position: absolute; inset: 0; }
+
+  /* ===== Theme „Kacheln“: Dashboard aus 6 Karten ===== */
+  .tov { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 1.6vh; padding: 2vh 2vw 2vh 2vw; }
+  .tc { background: var(--panel); border: 1px solid var(--line); border-radius: 2.4vh; overflow: hidden; display: flex; flex-direction: column; cursor: pointer; min-width: 0; min-height: 0; }
+  .tc:active { border-color: var(--accent); }
+  .tc h3 { display: flex; justify-content: space-between; gap: 1.4vh; align-items: baseline; font-size: 1.8vh; letter-spacing: .25em; font-weight: 700;
+    color: #fff; background: linear-gradient(90deg, var(--accent), transparent 85%); padding: 1.2vh 1.8vh; }
+  .tc h3 span { font-size: 1.6vh; letter-spacing: .04em; font-weight: 400; color: rgba(255,255,255,.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tc-main { display: flex; align-items: center; gap: 2vh; padding: 1vh 1.8vh; flex: 1; min-height: 0; }
+  .tc-ring { position: relative; height: 100%; max-height: 19vh; aspect-ratio: 1; flex-shrink: 0; }
+  .tc-ring svg { width: 100%; height: 100%; transform: rotate(135deg); }
+  .tc-rv { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 4.6vh; font-weight: 300; font-variant-numeric: tabular-nums; }
+  .tc-rv small { font-size: 1.9vh; color: var(--dim); }
+  .tc-stats { display: flex; flex-direction: column; gap: .9vh; flex: 1; min-width: 0; }
+  .tc-stats div { display: flex; justify-content: space-between; gap: 1vh; font-size: 2.1vh; }
+  .tc-stats span { color: var(--dim); } .tc-stats b { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tc .spark { height: 5vh; padding: 0 1.8vh 1.2vh; box-sizing: content-box; }
+  .tc-big { font-size: 4.6vh; font-weight: 300; padding: 1vh 1.8vh 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tc-big small { font-size: 2vh; color: var(--dim); margin-left: .5vh; }
+  .tc-lab { font-size: 1.7vh; color: var(--dim); padding: 1vh 1.8vh 0; letter-spacing: .15em; }
+  .tc-bar { height: 1vh; background: var(--line); border-radius: 1vh; margin: .8vh 1.8vh 0; overflow: hidden; }
+  .tc-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 1vh; }
+  .tc-list { padding: 1vh 1.8vh; display: flex; flex-direction: column; gap: .6vh; overflow: hidden; }
+  .tc-list .row { font-size: 2vh; padding: .2vh 0; }
+  .tc-drv { cursor: pointer; } .tc-drv .tc-bar { margin: .4vh 0 0; height: .7vh; }
+  .td-chips { display: flex; flex-wrap: wrap; gap: 1vh; margin-bottom: 2vh; }
+  .chip { background: var(--panel); border: 1px solid var(--line); border-radius: 3vh; padding: .8vh 1.6vh; font-size: 1.9vh; }
+  .chip i { font-style: normal; color: var(--accent2); margin-right: .9vh; }
+  .td-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.6vh; }
+  .td-cards.n3 { grid-template-columns: repeat(3, 1fr); }
+  .td-card { background: var(--panel); border: 1px solid var(--line); border-radius: 2.4vh; overflow: hidden; }
+  .td-card h4 { font-size: 1.7vh; letter-spacing: .2em; color: #fff; text-transform: uppercase; font-weight: 700; padding: 1.1vh 1.8vh;
+    background: linear-gradient(90deg, var(--accent), transparent 85%); }
+  .td-v { font-size: 9vh; font-weight: 200; margin: 1.4vh 1.8vh .6vh; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .td-v small { font-size: 2.2vh; color: var(--dim); margin-left: .6vh; }
+  .td-card .tc-bar { margin: 0 1.8vh; }
+  .td-card .spark { height: 34vh; margin-top: 2vh; }
+  .td-ax { display: flex; justify-content: space-between; font-size: 1.5vh; color: var(--dim); padding: .4vh 1.8vh 1.2vh; }
+  body.theme-tiles .phead { background: linear-gradient(90deg, var(--accent), transparent 80%); border: none; border-radius: 2vh; padding: 1.2vh 2vh; }
+  body.theme-tiles .phead .back { color: #fff; }
+  body.theme-tiles .tabs { border-radius: 3vh; } body.theme-tiles .tab { border-radius: 3vh; }
+  body.theme-tiles .sets { columns: 3; }
+  body.theme-tiles .sets .tile, body.theme-tiles .groups .tile { padding: 0 0 1.2vh; overflow: hidden; border-radius: 2.4vh; }
+  body.theme-tiles .sets .tile h3, body.theme-tiles .groups .tile h3 { background: linear-gradient(90deg, var(--accent), transparent 85%); color: #fff; padding: 1.2vh 1.8vh; margin-bottom: 1vh; font-weight: 700; }
+  body.theme-tiles .sets .opt, body.theme-tiles .sets .note, body.theme-tiles .about, body.theme-tiles .groups .row, body.theme-tiles .groups .mini { margin-left: 1.8vh; margin-right: 1.8vh; }
+  body.theme-tiles .sets .opt { flex-wrap: wrap; }
+  body.theme-tiles .btn { border-radius: 3vh; }
+  body.theme-tiles .seg .btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  body.theme-tiles .off { opacity: .55; }
+  body.theme-tiles .clock { background: var(--panel); border: 1px solid var(--line); border-radius: 5vh; padding: 3vh 8vh; font-size: 26vh; }
+  body.theme-tiles .date { margin-top: 2.4vh; color: var(--accent2); }
+
+  /* ===== Theme „Minimal“: Zeilen mit großen Zahlen ===== */
+  .mov { display: flex; flex-direction: column; padding: 1.6vh 4vw 1.6vh 3vw; }
+  .mr { flex: 1; display: grid; grid-template-columns: 17vw 20vw 1fr 24vw; align-items: center; gap: 2vw; border-bottom: 1px solid var(--line); min-height: 0; cursor: pointer; }
+  .mr:last-child { border-bottom: none; }
+  .mr-l b { display: block; font-size: 2vh; letter-spacing: .35em; font-weight: 500; }
+  .mr-l span { display: block; font-size: 1.6vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: .3vh; }
+  .mr-v { font-size: 7.2vh; font-weight: 100; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1; }
+  .mr-v small { font-size: 2.2vh; color: var(--dim); margin-left: .5vh; }
+  .mr-s { font-size: 2vh; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mr-s b { color: var(--text); font-weight: 400; }
+  .mr-g .spark { height: 6vh; }
+  .md-row { display: grid; grid-template-columns: 22vw 24vw 1fr; align-items: center; gap: 2vw; border-bottom: 1px solid var(--line); padding: 2vh 0; }
+  .md-l { font-size: 1.9vh; letter-spacing: .25em; text-transform: uppercase; color: var(--dim); }
+  .md-v { font-size: 10vh; font-weight: 100; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1; }
+  .md-v small { font-size: 2.4vh; color: var(--dim); margin-left: .6vh; }
+  .md-row .spark { height: 9vh; }
+  .md-specs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.6vh 3vw; margin-top: 2.4vh; font-size: 2.1vh; }
+  .md-specs span { display: block; color: var(--dim); font-size: 1.5vh; letter-spacing: .2em; text-transform: uppercase; margin-bottom: .3vh; }
+  body.theme-minimal .phead { border-bottom: none; }
+  body.theme-minimal .phead h2 { font-size: 5vh; font-weight: 100; letter-spacing: 0; }
+  body.theme-minimal .tabs { background: none; border: none; }
+  body.theme-minimal .tab.active { background: none; color: var(--accent2); text-decoration: underline; text-underline-offset: .9vh; }
+  body.theme-minimal .groups .tile, body.theme-minimal .sets .tile { background: none; border: none; border-top: 1px solid var(--line); border-radius: 0; padding: 1.8vh 0; }
+  body.theme-minimal .sets { columns: 1; max-width: 72vw; margin: 0 auto; }
+  body.theme-minimal .sets .tile h3, body.theme-minimal .groups .tile h3 { color: var(--accent2); }
+  body.theme-minimal .opt + .opt { border-top: none; }
+  body.theme-minimal .btn { background: none; border: none; color: var(--dim); padding: .8vh 1.2vh; }
+  body.theme-minimal .btn.on, body.theme-minimal .btn.primary { color: var(--accent2); text-decoration: underline; text-underline-offset: .7vh; background: none; }
+  body.theme-minimal select, body.theme-minimal input[type=text] { background: none; border: none; border-bottom: 1px solid var(--line); border-radius: 0; }
+  body.theme-minimal .off { align-items: flex-start; padding-left: 7vw; opacity: .45; }
+  body.theme-minimal .clock { font-size: 48vh; font-weight: 100; letter-spacing: -.04em; }
+  body.theme-minimal .date { font-size: 3.4vh; letter-spacing: .3em; text-transform: uppercase; }
+
+  /* ===== Theme „Terminal“: alles als Text ===== */
+  body.theme-terminal { font-family: Consolas, "Roboto Mono", "Droid Sans Mono", "DejaVu Sans Mono", monospace; }
+  body.theme-terminal * { border-radius: 0 !important; }
+  .term-ov { padding: 2.6vh 2.6vw; font-size: 3vh; line-height: 1.62; white-space: pre; overflow: hidden; }
+  .term-ov .blk { cursor: pointer; } .term-ov .blk:active { background: rgba(255,255,255,.06); }
+  .tp { color: var(--accent); } .th { color: var(--accent2); font-weight: 700; } .td { color: var(--dim); } .thot { color: var(--hot); }
+  .cursor { animation: blink 1s steps(1) infinite; color: var(--accent2); }
+  @keyframes blink { 50% { opacity: 0; } }
+  body.theme-terminal #shift::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); }
+  .term { white-space: pre; font-size: 2.9vh; line-height: 1.6; }
+  body.theme-terminal .phead { border-bottom: 1px dashed var(--accent); }
+  body.theme-terminal .phead h2::before { content: '$ '; color: var(--accent); }
+  body.theme-terminal .tabs { background: none; border: none; }
+  body.theme-terminal .tab.active { background: var(--accent); color: #000; }
+  body.theme-terminal .tile { background: rgba(0,0,0,.5); border: 1px dashed var(--accent); }
+  body.theme-terminal .tile h3 { color: var(--accent2); }
+  body.theme-terminal .tile h3::before { content: '# '; color: var(--accent); }
+  body.theme-terminal .row { border-bottom: 1px dotted var(--line); }
+  body.theme-terminal .mini { background: repeating-linear-gradient(90deg, var(--line) 0 .8vh, transparent .8vh 1.1vh); height: 1.1vh; }
+  body.theme-terminal .mini i { background: repeating-linear-gradient(90deg, var(--accent) 0 .8vh, transparent .8vh 1.1vh); }
+  body.theme-terminal .btn { background: none; border: none; color: var(--text); padding: .6vh .8vh; }
+  body.theme-terminal .btn::before { content: '[ '; color: var(--accent); } body.theme-terminal .btn::after { content: ' ]'; color: var(--accent); }
+  body.theme-terminal .btn.on, body.theme-terminal .btn.primary { background: var(--accent); color: #000; }
+  body.theme-terminal .btn.on::before, body.theme-terminal .btn.on::after, body.theme-terminal .btn.primary::before, body.theme-terminal .btn.primary::after { color: #000; }
+  body.theme-terminal select, body.theme-terminal input[type=text] { background: #000; border: 1px dashed var(--accent); font-family: inherit; }
+  body.theme-terminal .off { align-items: flex-start; padding-left: 7vw; opacity: .6; }
+  body.theme-terminal .clock { font-size: 20vh; font-weight: 400; }
+  body.theme-terminal .clock::before { content: '> '; color: var(--accent); }
+  body.theme-terminal .offnote::after { content: ' _'; animation: blink 1s steps(1) infinite; }
+
+  /* ---------- PC aus ---------- */
+  .off { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: .38; }
+  .clock { font-size: 34vh; font-weight: 100; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .date { font-size: 4vh; color: var(--dim); margin-top: 1vh; }
+  .offnote { font-size: 2vh; color: var(--dim); margin-top: 4vh; letter-spacing: .2em; }
+</style>
+</head>
+<body>
+<div id="bg"></div><div id="bgdim"></div>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="grad" x1="0" y1="0" x2="1" y2="1">
+      <stop id="g1" offset="0%" stop-color="#7a3cff"/><stop id="g2" offset="100%" stop-color="#d4a8ff"/>
+    </linearGradient>
+    <linearGradient id="gfill" x1="0" y1="0" x2="0" y2="1">
+      <stop id="f1" offset="0%" stop-color="#9b5cff" stop-opacity=".35"/><stop id="f2" offset="100%" stop-color="#9b5cff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<div id="nightDim"></div><div id="alertFrame"></div><div id="alertMsg"></div>
+<div id="shift">
+
+<!-- ===== Sprachwahl (erster Start) ===== -->
+<div class="view hidden" id="vLang">
+  <div class="langpick">
+    <h1>Spec <b>Monitor</b></h1>
+    <p class="dim">Sprache wählen · Choose language</p>
+    <div class="row2"><button class="btn" data-lang="de">Deutsch</button><button class="btn" data-lang="en">English</button></div>
+  </div>
+</div>
+
+<!-- ===== Einrichtung ===== -->
+<div class="view hidden" id="vSetup">
+  <div class="setup">
+    <div>
+      <h1>Spec <b>Monitor</b></h1>
+      <p class="dim" data-t="setupTag"></p>
+      <p class="dim" data-th="setupServer"></p>
+      <p class="err" id="setupMsg"></p>
+    </div>
+    <div>
+      <div id="stepFind">
+        <h3 data-t="foundPcs"></h3>
+        <div class="list" id="pcList"><div class="dim" data-t="searching"></div></div>
+        <button class="btn" id="btnSearch" data-t="searchAgain"></button>
+        <div class="manual">
+          <input type="text" id="manualIp" data-tph="ipPh" inputmode="decimal">
+          <button class="btn" id="btnManual" data-t="next"></button>
+        </div>
+      </div>
+      <div id="stepCode" class="hidden">
+        <h3 id="codeTitle">KOPPELN</h3>
+        <p class="dim" data-t="codeHint"></p>
+        <input id="codeIn" type="text" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="––––––">
+        <p class="err" id="codeMsg"></p>
+        <div class="row2"><button class="btn" id="btnBack" data-t="back"></button><button class="btn primary" id="btnPair" data-t="pair"></button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Übersicht ===== -->
+<div class="view hidden wrap" id="vOverview">
+  <button class="gear" data-go="settings">⚙</button>
+  <div class="gauge" id="cpuG">
+    <div class="hw-name">CPU</div>
+    <div class="ring-slot"></div>
+    <div class="gbar"><i></i></div>
+    <div class="sub"><div><span data-t="clock"></span> <b class="clk">--</b> MHz</div><div class="extra"><span class="xl">Lüfter</span> <b class="xv">--</b> <span class="xu">RPM</span></div></div>
+    <div class="hint" data-t="details"></div>
+  </div>
+  <div class="gauge" id="gpuG">
+    <div class="hw-name">GPU</div>
+    <div class="ring-slot"></div>
+    <div class="gbar"><i></i></div>
+    <div class="sub"><div><span data-t="clock"></span> <b class="clk">--</b> MHz</div><div class="extra"><span class="xl">Lüfter</span> <b class="xv">--</b> <span class="xu">RPM</span></div></div>
+    <div class="hint" data-t="details"></div>
+  </div>
+  <div class="side">
+    <div class="three">
+      <div class="tile"><h3>RAM</h3><div class="big"><span id="ram">--</span><small>GB</small></div><div class="meter"><i id="ramBar"></i></div></div>
+      <div class="tile"><h3>VRAM</h3><div class="big"><span id="vram">--</span><small>GB</small></div><div class="meter"><i id="vramBar"></i></div></div>
+      <div class="tile net" id="netTile"><h3 data-t="net"></h3><div class="nv"><i>↓</i> <span id="netDown">--</span></div><div class="nv"><i>↑</i> <span id="netUp">--</span></div></div>
+    </div>
+    <div class="tile"><h3 data-t="fansH"></h3><div id="fans"></div></div>
+    <div class="tile"><h3 data-t="drivesH"></h3><div id="drives"></div></div>
+  </div>
+</div>
+
+<!-- ===== Übersichten der Themes ===== -->
+<div class="view hidden" id="vOvTiles"><div class="tov" id="ovTiles"></div><button class="gear" data-go="settings">⚙</button></div>
+<div class="view hidden" id="vOvMin"><div class="mov" id="ovMin"></div><button class="gear" data-go="settings">⚙</button></div>
+<div class="view hidden" id="vOvTerm"><div class="term-ov" id="ovTerm"></div><button class="gear" data-go="settings">⚙</button></div>
+
+<!-- ===== Detailseite ===== -->
+<div class="view hidden page" id="vDetail">
+  <div class="phead">
+    <button class="back" data-go="back" data-t="backBtn"></button><h2 id="dname"></h2>
+    <div class="tabs"><button class="tab active" data-tab="pOver" data-t="tabOverview"></button><button class="tab" data-tab="pAll" data-t="tabAll"></button></div>
+  </div>
+  <div class="pbody">
+    <div class="pane" id="pOver"><div id="pOverOrig"><div class="info" id="info"></div><div class="mgrid" id="mgrid"></div></div><div id="pOverTheme"></div></div>
+    <div class="pane hidden" id="pAll"><div class="groups" id="groups"></div></div>
+  </div>
+</div>
+
+<!-- ===== Einstellungen ===== -->
+<div class="view hidden page" id="vSettings">
+  <div class="phead"><button class="back" data-go="back" data-t="backBtn"></button><h2 data-t="settings"></h2></div>
+  <div class="pbody"><div class="pane"><div class="sets" id="sets"></div></div></div>
+</div>
+
+<!-- ===== PC aus ===== -->
+<div class="view hidden" id="vOffline">
+  <button class="gear" data-go="settings">⚙</button>
+  <div class="off" id="offClock">
+    <div class="clock" id="clock">--:--</div>
+    <div class="date" id="date"></div>
+    <div class="offnote" id="offNote" data-t="offNote"></div>
+  </div>
+</div>
+
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   Spec Monitor App Official 0.1 – Entwickler: Fox, mit Unterstützung von KI (Claude)
+   ===================================================================== */
+const PUBLISHER = 'Fox-Tech';
+const B = window.Android || null;              // Brücke zum Android-Teil (fehlt im Browser)
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function pref(k, d = '') { try { const v = B ? B.getPref(k) : localStorage.getItem(k); return v == null || v === '' ? d : v; } catch (e) { return d; } }
+function setPref(k, v) { try { B ? B.setPref(k, String(v)) : localStorage.setItem(k, String(v)); } catch (e) {} }
+function call(fn, ...a) { try { return B && B[fn] ? B[fn](...a) : undefined; } catch (e) { return undefined; } }
+const APP_VERSION = call('appVersion') || 'dev';
+/** Ausgabe: die offizielle App verbindet sich nur mit dem offiziellen Server (Demo-Versionen v1.x passen nicht) */
+const EDITION = 'official';
+const isOfficial = x => x && x.edition === EDITION;
+
+/* ---------- Sprachen: Deutsch / English ---------- */
+const STR = {
+  de: {
+    setupTag: 'Zeigt die Werte deines PCs live auf diesem Handy an.',
+    setupServer: 'Auf dem PC muss der <b>Spec Monitor Server</b> laufen (lila Ring unten rechts in der Taskleiste).',
+    foundPcs: 'GEFUNDENE PCS', searching: 'Suche im WLAN…', searchAgain: 'Erneut suchen',
+    ipPh: 'oder IP-Adresse, z. B. 192.168.178.20', next: 'Weiter', pairWith: 'KOPPELN MIT {0}',
+    codeHint: 'Kopplungscode eingeben. Er steht am PC: Rechtsklick auf den lila Ring.', back: 'Zurück', pair: 'Koppeln',
+    noPc: 'Kein PC gefunden. Läuft der Server am PC und ist das Handy im selben WLAN? Sonst unten die IP eintragen.',
+    codeLen: 'Der Code hat 6 Ziffern.', noConnYet: 'Noch keine Verbindung zum PC – kurz warten oder zurück und neu wählen.',
+    noConn: 'Keine Verbindung zum PC. Läuft der Server? Stimmt die IP?', badCode: 'Falscher Code. Bitte nochmal am PC nachsehen.',
+    unpaired: 'Die Kopplung ist nicht mehr gültig. Bitte neu koppeln.', phone: 'Handy',
+    edition: 'Diese Versionen passen nicht zusammen. Bitte die offizielle Version vom Server und der App verwenden.',
+    clock: 'Takt', fan: 'Lüfter', power: 'Leistung', details: 'DETAILS ›', net: 'NETZWERK', fansH: 'LÜFTER', drivesH: 'LAUFWERKE',
+    noneFound: 'keine erkannt', notDetected: 'nicht erkannt', usedPct: '{0} % belegt', usedOf: '{0} % belegt von {1}',
+    backBtn: '‹ Zurück', tabOverview: 'Übersicht', tabAll: 'Alle Sensoren', settings: 'Einstellungen',
+    dCpu: 'CPU-Details', dGpu: 'GPU-Details', dDrive: 'Laufwerk-Details', dNet: 'Netzwerk-Details',
+    m_load: 'Belastung', m_temp: 'Temperatur', m_clock: 'Geschwindigkeit: Takt', m_fan: 'Geschwindigkeit: Lüfter', m_power: 'Leistung',
+    m_act: 'Aktivität', m_used: 'Belegt', m_down: 'Download', m_up: 'Upload', m_util: 'Auslastung',
+    i_model: 'Modell', i_freq: 'Aktuelle Frequenz', i_power: 'Strom', i_vram: 'VRAM belegt', i_used: 'Belegt', i_temp: 'Temperatur',
+    i_down: 'Download', i_up: 'Upload', i_totDown: 'Heruntergeladen', i_totUp: 'Hochgeladen',
+    spec_cores: 'Kerne', spec_threads: 'Threads', spec_baseClock: 'Basistakt', spec_socket: 'Sockel', spec_l3: 'L3-Cache',
+    spec_vram: 'VRAM', spec_driver: 'Treiber', spec_size: 'Größe', spec_modules: 'Riegel', spec_speed: 'Geschwindigkeit',
+    spec_type: 'Typ', spec_capacity: 'Kapazität', spec_letter: 'Buchstabe',
+    type_nvme: 'NVMe-SSD', type_ssd: 'SSD', type_hdd: 'HDD', type_drive: 'Laufwerk',
+    g_temp: 'Temperaturen', g_load: 'Auslastung', g_clock: 'Takt', g_power: 'Leistung', g_volt: 'Spannungen', g_current: 'Stromstärke',
+    g_fan: 'Lüfter', g_control: 'Lüftersteuerung', g_data: 'Speicher', g_rate: 'Durchsatz', g_level: 'Zustand', g_freq: 'Frequenz', g_other: 'Sonstiges',
+    offNote: 'PC AUS · WARTE AUF VERBINDUNG', battAlert: 'Handy-Akku {0} °C – Ladekabel kurz abziehen',
+    s_look: 'AUSSEHEN', s_theme: 'Theme', th_original: 'Original', th_tiles: 'Kacheln', th_minimal: 'Minimal', th_terminal: 'Terminal',
+    s_bg: 'Hintergrundbild', s_pick: 'Bild wählen', s_remove: 'Entfernen', s_dim: 'Bild abdunkeln', s_accent: 'Akzentfarbe',
+    s_bright: 'Helligkeit', s_system: 'System', s_langH: 'SPRACHE', s_lang: 'Sprache',
+    s_offH: 'WENN DER PC AUS IST', s_display: 'Anzeige', s_clock: 'Uhr', s_black: 'Schwarz', s_screenOff: 'Display aus',
+    s_burn: 'Einbrennschutz', on: 'An', off: 'Aus',
+    s_offNote: 'Display aus: Das Handy geht nach seiner normalen Bildschirm-Zeit aus (Android-Einstellungen → Display → Bildschirm-Timeout) und schaltet sich von selbst wieder ein, sobald der PC läuft.<br>Einbrennschutz: Die Anzeige wandert alle 2 Minuten ein paar Pixel, damit sich das OLED-Display nicht einbrennt.',
+    s_alertH: 'WARNUNGEN', s_alerts: 'Warnungen', s_cpuFrom: 'CPU ab', s_gpuFrom: 'GPU ab', s_drvFrom: 'Laufwerke ab', s_vibrate: 'Vibrieren',
+    s_alertNote: 'Wird ein Wert erreicht, blinkt der Rand rot und oben steht, was zu heiß ist.',
+    s_nightH: 'NACHTMODUS', s_night: 'Nachts', s_dimmed: 'Dunkel', s_from: 'Von', s_to: 'Bis', s_nightNote: 'Warnungen werden auch nachts angezeigt.',
+    s_battH: 'HANDY-AKKU', s_level: 'Ladestand', s_temp: 'Temperatur', s_charging: 'Lädt', yes: 'ja', no: 'nein',
+    s_battNote: 'Ab {0} °C warnt die App. Tipp: Wenn dein Handy es anbietet, in den Android-Einstellungen unter Akku das Laden auf 80 % begrenzen – das schont den Akku im Dauerbetrieb am Kabel.',
+    s_fanH: 'LÜFTER', s_cpuFan: 'CPU-Lüfter', s_auto: 'Automatisch', s_noneFan: 'Keiner – Leistung zeigen', s_header: 'Anschluss',
+    s_fanNote: 'Welcher Anschluss welcher Lüfter ist, weiß das Mainboard nicht. Namen sind freiwillig. Tipp: Lüfter kurz anhalten und schauen, welcher Wert auf 0 fällt.',
+    s_connH: 'VERBINDUNG', s_pc: 'PC', s_addr: 'Adresse', s_status: 'Status', s_connected: 'verbunden', s_notConnected: 'nicht verbunden',
+    s_pairing: 'Kopplung', s_repair: 'Neu koppeln',
+    s_autoH: 'AUTOSTART', s_autoStart: 'Nach dem Einschalten starten', s_permMissing: 'Android-Erlaubnis fehlt', s_allow: 'Erlauben',
+    s_autoNote: 'Bei „Über anderen Apps einblenden“ den Schalter für Spec Monitor einschalten, dann zurück.',
+    s_aboutH: 'ÜBER', s_appVer: 'App-Version', s_srvVer: 'Server-Version', s_publisher: 'Herausgeber', s_developer: 'Entwickler',
+    s_termUser: 'Name im Terminal', th_termlive: 'Terminal Live',
+    thx1: 'Danke, dass du Spec Monitor nutzt ♥', thx2: 'Viel Spaß beim Zocken – Fox-Tech',
+    developer: 'Fox, mit Unterstützung von KI (Claude)', s_updNote: 'Update-Suche über GitHub folgt in einer späteren Version.'
+  },
+  en: {
+    setupTag: 'Shows your PC\u2019s stats live on this phone.',
+    setupServer: 'The <b>Spec Monitor Server</b> must be running on the PC (purple ring in the bottom-right of the taskbar).',
+    foundPcs: 'PCS FOUND', searching: 'Searching Wi-Fi…', searchAgain: 'Search again',
+    ipPh: 'or IP address, e.g. 192.168.1.20', next: 'Next', pairWith: 'PAIR WITH {0}',
+    codeHint: 'Enter the pairing code. You\u2019ll find it on the PC: right-click the purple ring.', back: 'Back', pair: 'Pair',
+    noPc: 'No PC found. Is the server running on the PC and is the phone on the same Wi-Fi? Otherwise enter the IP below.',
+    codeLen: 'The code has 6 digits.', noConnYet: 'Not connected to the PC yet – wait a moment or go back and choose again.',
+    noConn: 'No connection to the PC. Is the server running? Is the IP correct?', badCode: 'Wrong code. Please check the PC again.',
+    unpaired: 'The pairing is no longer valid. Please pair again.', phone: 'Phone',
+    edition: 'These versions do not match. Please use the official version of both the server and the app.',
+    clock: 'Clock', fan: 'Fan', power: 'Power', details: 'DETAILS ›', net: 'NETWORK', fansH: 'FANS', drivesH: 'DRIVES',
+    noneFound: 'none detected', notDetected: 'not detected', usedPct: '{0} % used', usedOf: '{0} % used of {1}',
+    backBtn: '‹ Back', tabOverview: 'Overview', tabAll: 'All sensors', settings: 'Settings',
+    dCpu: 'CPU details', dGpu: 'GPU details', dDrive: 'Drive details', dNet: 'Network details',
+    m_load: 'Load', m_temp: 'Temperature', m_clock: 'Speed: Clock', m_fan: 'Speed: Fan', m_power: 'Power',
+    m_act: 'Activity', m_used: 'Used', m_down: 'Download', m_up: 'Upload', m_util: 'Utilization',
+    i_model: 'Model', i_freq: 'Current frequency', i_power: 'Power', i_vram: 'VRAM used', i_used: 'Used', i_temp: 'Temperature',
+    i_down: 'Download', i_up: 'Upload', i_totDown: 'Downloaded', i_totUp: 'Uploaded',
+    spec_cores: 'Cores', spec_threads: 'Threads', spec_baseClock: 'Base clock', spec_socket: 'Socket', spec_l3: 'L3 cache',
+    spec_vram: 'VRAM', spec_driver: 'Driver', spec_size: 'Size', spec_modules: 'Modules', spec_speed: 'Speed',
+    spec_type: 'Type', spec_capacity: 'Capacity', spec_letter: 'Drive letter',
+    type_nvme: 'NVMe SSD', type_ssd: 'SSD', type_hdd: 'HDD', type_drive: 'Drive',
+    g_temp: 'Temperatures', g_load: 'Load', g_clock: 'Clocks', g_power: 'Power', g_volt: 'Voltages', g_current: 'Current',
+    g_fan: 'Fans', g_control: 'Fan control', g_data: 'Data', g_rate: 'Throughput', g_level: 'Level', g_freq: 'Frequency', g_other: 'Other',
+    offNote: 'PC OFF · WAITING FOR CONNECTION', battAlert: 'Phone battery {0} °C – unplug the charger for a while',
+    s_look: 'APPEARANCE', s_theme: 'Theme', th_original: 'Original', th_tiles: 'Tiles', th_minimal: 'Minimal', th_terminal: 'Terminal',
+    s_bg: 'Background image', s_pick: 'Choose image', s_remove: 'Remove', s_dim: 'Darken image', s_accent: 'Accent color',
+    s_bright: 'Brightness', s_system: 'System', s_langH: 'LANGUAGE', s_lang: 'Language',
+    s_offH: 'WHEN THE PC IS OFF', s_display: 'Display', s_clock: 'Clock', s_black: 'Black', s_screenOff: 'Screen off',
+    s_burn: 'Burn-in protection', on: 'On', off: 'Off',
+    s_offNote: 'Screen off: the phone turns off after its normal screen timeout (Android settings → Display → Screen timeout) and turns back on by itself as soon as the PC is running.<br>Burn-in protection: the display shifts a few pixels every 2 minutes so the OLED screen doesn\u2019t burn in.',
+    s_alertH: 'ALERTS', s_alerts: 'Alerts', s_cpuFrom: 'CPU from', s_gpuFrom: 'GPU from', s_drvFrom: 'Drives from', s_vibrate: 'Vibrate',
+    s_alertNote: 'When a value is reached, the border flashes red and the top shows what is too hot.',
+    s_nightH: 'NIGHT MODE', s_night: 'At night', s_dimmed: 'Dim', s_from: 'From', s_to: 'Until', s_nightNote: 'Alerts are shown at night too.',
+    s_battH: 'PHONE BATTERY', s_level: 'Charge', s_temp: 'Temperature', s_charging: 'Charging', yes: 'yes', no: 'no',
+    s_battNote: 'The app warns from {0} °C. Tip: if your phone offers it, limit charging to 80 % in Android settings under Battery – this protects the battery when it\u2019s always plugged in.',
+    s_fanH: 'FANS', s_cpuFan: 'CPU fan', s_auto: 'Automatic', s_noneFan: 'None – show power', s_header: 'Header',
+    s_fanNote: 'The motherboard doesn\u2019t know which header has which fan. Names are optional. Tip: briefly stop a fan and see which value drops to 0.',
+    s_connH: 'CONNECTION', s_pc: 'PC', s_addr: 'Address', s_status: 'Status', s_connected: 'connected', s_notConnected: 'not connected',
+    s_pairing: 'Pairing', s_repair: 'Pair again',
+    s_autoH: 'AUTOSTART', s_autoStart: 'Start after boot', s_permMissing: 'Android permission missing', s_allow: 'Allow',
+    s_autoNote: 'Under “Display over other apps”, turn on the switch for Spec Monitor, then go back.',
+    s_aboutH: 'ABOUT', s_appVer: 'App version', s_srvVer: 'Server version', s_publisher: 'Publisher', s_developer: 'Developer',
+    s_termUser: 'Name in terminal', th_termlive: 'Terminal Live',
+    thx1: 'Thanks for using Spec Monitor ♥', thx2: 'Have fun gaming – Fox-Tech',
+    developer: 'Fox, with help from AI (Claude)', s_updNote: 'Update check via GitHub will come in a later version.'
+  }
+};
+const lang = () => pref('lang', /^de/i.test(navigator.language || '') ? 'de' : 'en') === 'de' ? 'de' : 'en';
+function t(key, ...a) {
+  let s = (STR[lang()] || STR.de)[key] ?? STR.de[key] ?? key;
+  a.forEach((v, i) => { s = s.replace('{' + i + '}', v); });
+  return s;
+}
+/** feste Texte in der Seite übersetzen (data-t = Text, data-th = HTML, data-tph = Platzhalter) */
+function applyStatic() {
+  document.documentElement.lang = lang();
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); });
+  document.querySelectorAll('[data-th]').forEach(e => { e.innerHTML = t(e.dataset.th); });
+  document.querySelectorAll('[data-tph]').forEach(e => { e.placeholder = t(e.dataset.tph); });
+}
+const specLabel = k => STR.de['spec_' + k] ? t('spec_' + k) : k;
+const specValue = (k, v) => k === 'type' && STR.de['type_' + v] ? t('type_' + v) : v;
+
+
+/* ---------- Ansichten ---------- */
+let current = 'vSetup', returnTo = 'vOverview';
+function show(id) {
+  current = id;   // 'vOverview' meint immer die Übersicht des aktiven Themes
+  const real = id === 'vOverview' ? OV_VIEW[curTheme()] : id;
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('hidden', v.id !== real));
+  if (id === 'vOverview' && model) renderOverview(model);
+}
+function mainView() { return connected ? 'vOverview' : (paired() ? 'vOffline' : 'vSetup'); }
+window.onBack = function () {
+  if (current === 'vDetail' || current === 'vSettings') { show(current === 'vSettings' ? returnTo : mainView()); return true; }
+  if (current === 'vSetup' && !$('stepCode').classList.contains('hidden') && paired() === false) { backToFind(); return true; }
+  return false;
+};
+document.addEventListener('click', e => {
+  const g = e.target.closest('[data-go]');
+  if (!g) return;
+  if (g.dataset.go === 'back') window.onBack();
+  if (g.dataset.go === 'settings') openSettings();
+});
+
+/* ---------- Ringe ---------- */
+const R = 88, C = 2 * Math.PI * R, ARC = C * 0.75;
+const fmt = (v, d = 0) => v == null || isNaN(v) ? '--' : Number(v).toFixed(d);
+function makeRing(slot) {
+  slot.innerHTML = `<div class="ring"><svg viewBox="0 0 200 200">
+    <circle class="track" cx="100" cy="100" r="88" fill="none" stroke-width="10" stroke-linecap="round"/>
+    <circle class="bar" cx="100" cy="100" r="88" fill="none" stroke-width="10" stroke-linecap="round"/></svg>
+    <div class="center"><div class="big-val"><span class="l">--</span><sup>%</sup></div><div class="small-val"><span class="t">--</span> °C</div></div></div>`;
+  slot.querySelectorAll('circle').forEach(c => {
+    c.style.strokeDasharray = `${ARC} ${C}`;
+    if (c.classList.contains('bar')) c.style.strokeDashoffset = ARC;
+  });
+}
+function setRing(slot, load, temp, hotAt) {
+  slot.querySelector('.l').textContent = fmt(load);
+  slot.querySelector('.t').textContent = fmt(temp);
+  slot.querySelector('.bar').style.strokeDashoffset = ARC * (1 - Math.min(load || 0, 100) / 100);
+  const hot = temp != null && temp >= hotAt;
+  slot.querySelector('.bar').classList.toggle('hot', hot);
+  slot.querySelector('.small-val').classList.toggle('hot', hot);
+}
+document.querySelectorAll('.ring-slot').forEach(makeRing);
+
+/* ---------- Daten vom Server ---------- */
+const DEF = { limCpu: 85, limGpu: 83, limDrive: 60, nightFrom: 23, nightTo: 7 };
+const num = k => { const v = +pref(k, String(DEF[k])); return isNaN(v) ? DEF[k] : v; };
+const L = { get cpu() { return num('limCpu'); }, get gpu() { return num('limGpu'); }, get drive() { return num('limDrive'); } };
+const BATT_HOT = 42;   // ab hier warnt die App wegen des Handy-Akkus
+let inventory = null, hws = [], sensorById = {}, model = null;
+
+function onInventory(m) {
+  inventory = m;
+  hws = (m.hardware || []).map(h => ({
+    id: h.id, name: h.name, kind: h.kind, parent: h.parent, specs: h.specs || {},
+    sensors: (h.sensors || []).map(s => ({ id: s.id, name: s.name, type: s.type, unit: s.unit, value: null, seen: false }))
+  }));
+  sensorById = {};
+  hws.forEach(h => h.sensors.forEach(s => sensorById[s.id] = s));
+  model = build();
+}
+function onValues(m) {
+  for (const id in m.v) {
+    const s = sensorById[id];
+    if (!s) continue;
+    s.value = m.v[id];
+    if (s.value > 0) s.seen = true;
+  }
+  lastData = Date.now();
+  if (!model) return;
+  recordAll(model);
+  if (current === 'vOverview') renderOverview(model);
+  if (current === 'vDetail') renderDetail(model);
+}
+
+const find = (hw, type, re) => hw && hw.sensors.find(s => s.type === type && (!re || re.test(s.name)));
+function pick(hw, type, ...res) { for (const re of res) { const s = find(hw, type, re); if (s) return s; } return find(hw, type); }
+const val = s => s ? s.value : null;
+const toGB = s => s && s.value != null ? (s.unit === 'MB' ? s.value / 1024 : s.value) : null;
+
+function fanName(s) {
+  const names = JSON.parse(pref('fanNames', '{}'));
+  if (names[s.id]) return names[s.id];
+  const m = /^Fan #(\d+)$/i.exec(s.name);
+  return m ? t('fan') + ' ' + m[1] : s.name;
+}
+const letter = d => d.specs.letter || d.specs.Buchstabe || '';
+function driveName(d) { return (letter(d) ? letter(d) + ' · ' : '') + d.name; }
+
+function build() {
+  const by = k => hws.filter(h => h.kind === k);
+  const cpu = by('cpu')[0];
+  const gpuScore = h => h.sensors.length + (/nvidia|geforce|rtx|gtx|radeon rx|radeon pro|arc a|arc b/i.test(h.name) ? 1000 : 0)
+                      - (/radeon\(tm\) graphics|uhd|iris|vega \d+ graphics/i.test(h.name) ? 1000 : 0);
+  const gpu = by('gpu').sort((a, b) => gpuScore(b) - gpuScore(a))[0];
+  const ram = by('ram')[0];
+  const fans = [...by('chip'), ...by('board'), ...by('cooler')].flatMap(h => h.sensors.filter(s => s.type === 'fan'));
+  const drives = by('drive').sort((a, b) => (letter(a) || 'Z').localeCompare(letter(b) || 'Z'));
+  return { cpu, gpu, ram, fans, drives, nics: by('nic') };
+}
+/** aktive Netzwerkkarte: die mit dem meisten Verkehr, virtuelle/VPN-Adapter zuletzt */
+function nic(m) {
+  const score = h => (/loopback|bluetooth|vethernet|virtual|pseudo|tailscale|vpn|miniport|hyper-v|vmware|virtualbox/i.test(h.name) ? -1e9 : 0)
+    + (val(find(h, 'data', /downloaded/i)) || 0) + (val(find(h, 'data', /uploaded/i)) || 0);
+  return [...m.nics].sort((a, b) => score(b) - score(a))[0];
+}
+const netVals = n => ({ down: val(find(n, 'rate', /download/i)), up: val(find(n, 'rate', /upload/i)), util: val(find(n, 'load')),
+  totDown: val(find(n, 'data', /downloaded/i)), totUp: val(find(n, 'data', /uploaded/i)) });
+function fmtRate(v) {
+  if (v == null) return '--';
+  return v >= 1048576 ? fmt(v / 1048576, 1) + ' MB/s' : v >= 1024 ? fmt(v / 1024, 0) + ' KB/s' : fmt(v, 0) + ' B/s';
+}
+function cpuFan(m) {
+  const chosen = pref('cpuFan', 'auto');
+  if (chosen === 'none') return null;
+  if (chosen !== 'auto') return sensorById[chosen] || null;
+  return m.fans.find(s => /cpu/i.test(s.name)) || null;   // nur wenn das Mainboard es selbst meldet
+}
+function cpuVals(c) {
+  if (!c) return {};
+  const cores = c.sensors.filter(s => s.type === 'clock' && /^core #\d+$/i.test(s.name) && s.value != null).map(s => s.value);
+  return {
+    temp: val(pick(c, 'temp', /tctl|tdie/i, /package/i, /core/i)),
+    load: val(pick(c, 'load', /total/i)),
+    clock: cores.length ? Math.max(...cores) : val(pick(c, 'clock', /average/i)),
+    power: val(pick(c, 'power', /package/i))
+  };
+}
+function gpuVals(g) {
+  if (!g) return {};
+  return {
+    temp: val(pick(g, 'temp', /^gpu core$/i, /core|edge/i)),
+    load: val(pick(g, 'load', /^gpu core$/i, /core/i)),
+    clock: val(pick(g, 'clock', /^gpu core$/i, /core/i)),
+    fan: val(pick(g, 'fan')),
+    power: val(pick(g, 'power', /package|total|board/i)),
+    vramUsed: toGB(find(g, 'data', /^gpu memory used$/i)),
+    vramTotal: toGB(find(g, 'data', /^gpu memory total$/i))
+  };
+}
+function driveVals(d) {
+  return {
+    temp: val(pick(d, 'temp', /composite/i, /^temperature$/i)),
+    used: val(find(d, 'load', /used space/i)),
+    act: val(pick(d, 'load', /total activity/i, /activity/i))
+  };
+}
+
+/* ---------- Übersicht ---------- */
+function renderOverview(m) {
+  if (curTheme() !== 'original') return renderThemeOverview(m);
+  const c = cpuVals(m.cpu), g = gpuVals(m.gpu), cf = cpuFan(m);
+  const blocks = [
+    ['cpuG', m.cpu, c, L.cpu, cf ? [t('fan'), fmt(cf.value), 'RPM'] : [t('power'), fmt(c.power), 'W']],
+    ['gpuG', m.gpu, g, L.gpu, [t('fan'), fmt(g.fan), 'RPM']]
+  ];
+  for (const [id, hw, v, hot, x] of blocks) {
+    const el = $(id);
+    el.querySelector('.hw-name').textContent = hw ? hw.name : t('notDetected');
+    setRing(el.querySelector('.ring-slot'), v.load, v.temp, hot);
+    el.querySelector('.gbar i').style.width = Math.min(v.load || 0, 100) + '%';
+    el.querySelector('.gbar').classList.toggle('hot', v.temp != null && v.temp >= hot);
+    el.querySelector('.clk').textContent = fmt(v.clock);
+    el.querySelector('.xl').textContent = x[0];
+    el.querySelector('.xv').textContent = x[1];
+    el.querySelector('.xu').textContent = x[2];
+  }
+  const used = toGB(find(m.ram, 'data', /^memory used$/i));
+  const avail = toGB(find(m.ram, 'data', /^memory available$/i));
+  $('ram').textContent = fmt(used, 1);
+  $('ramBar').style.width = used != null && avail != null ? (used / (used + avail) * 100) + '%' : '0';
+  $('vram').textContent = fmt(g.vramUsed, 1);
+  $('vramBar').style.width = g.vramUsed != null && g.vramTotal ? (g.vramUsed / g.vramTotal * 100) + '%' : '0';
+
+  const nv = netVals(nic(m));
+  $('netDown').textContent = fmtRate(nv.down);
+  $('netUp').textContent = fmtRate(nv.up);
+
+  const others = m.fans.filter(s => s !== cf && s.seen);
+  $('fans').innerHTML = others.length
+    ? others.map(s => `<div class="row"><span>${esc(fanName(s))}</span><b>${fmt(s.value)} RPM</b></div>`).join('')
+    : '<div class="row"><span>' + t('noneFound') + '</span></div>';
+
+  $('drives').innerHTML = m.drives.map(d => {
+    const v = driveVals(d);
+    const cls = v.temp >= L.drive ? 'hotc' : v.temp >= (L.drive - 10) ? 'warm' : '';
+    return `<div class="drive" data-id="${esc(d.id)}">
+      <div class="drive-head"><span class="name">${esc(driveName(d))}</span>
+        <span class="act">${fmt(v.act)} %</span><span class="dt ${cls}">${fmt(v.temp)}°C</span></div>
+      <div class="meter"><i style="width:${v.used || 0}%"></i></div>
+      <div class="used">${(d.specs.capacity || d.specs['Kapazität']) ? t('usedOf', fmt(v.used), esc(d.specs.capacity || d.specs['Kapazität'])) : t('usedPct', fmt(v.used))}</div></div>`;
+  }).join('') || '<div class="row"><span>' + t('noneFound') + '</span></div>';
+}
+
+/* ---------- Verlauf für die Kurven ---------- */
+const HIST = {}, HMAX = 60;
+function record(key, v) { const a = HIST[key] || (HIST[key] = []); a.push(v); if (a.length > HMAX) a.shift(); }
+function metrics(hw, m) {
+  if (hw === m.cpu) {
+    const v = cpuVals(hw), cf = cpuFan(m);
+    return [
+      { k: 'load', label: t('m_load'), unit: '%', v: v.load, max: 100 },
+      { k: 'temp', label: t('m_temp'), unit: '°', v: v.temp, max: 100 },
+      { k: 'clock', label: t('m_clock'), unit: 'MHz', v: v.clock },
+      cf ? { k: 'fan', label: t('m_fan'), unit: 'RPM', v: cf.value, min: 1000 }
+         : { k: 'power', label: t('m_power'), unit: 'W', v: v.power, min: 50 }
+    ];
+  }
+  if (hw === m.gpu) {
+    const v = gpuVals(hw);
+    return [
+      { k: 'load', label: t('m_load'), unit: '%', v: v.load, max: 100 },
+      { k: 'temp', label: t('m_temp'), unit: '°', v: v.temp, max: 100 },
+      { k: 'clock', label: t('m_clock'), unit: 'MHz', v: v.clock },
+      { k: 'fan', label: t('m_fan'), unit: 'RPM', v: v.fan, min: 1000 }
+    ];
+  }
+  if (hw.kind === 'nic') {
+    const v = netVals(hw);
+    return [
+      { k: 'down', label: t('m_down'), unit: 'Mbit/s', v: v.down == null ? null : v.down * 8 / 1e6, min: 10, dec: 1 },
+      { k: 'up', label: t('m_up'), unit: 'Mbit/s', v: v.up == null ? null : v.up * 8 / 1e6, min: 10, dec: 1 },
+      { k: 'util', label: t('m_util'), unit: '%', v: v.util, max: 100 }
+    ];
+  }
+  if (hw.kind === 'drive') {
+    const v = driveVals(hw);
+    return [
+      { k: 'act', label: t('m_act'), unit: '%', v: v.act, max: 100 },
+      { k: 'temp', label: t('m_temp'), unit: '°', v: v.temp, max: 100 },
+      { k: 'used', label: t('m_used'), unit: '%', v: v.used, max: 100 }
+    ];
+  }
+  return [];
+}
+function recordAll(m) { for (const hw of [m.cpu, m.gpu, nic(m), ...m.drives]) if (hw) metrics(hw, m).forEach(x => record(hw.id + x.k, x.v)); }
+function scaleMax(x, hist) {
+  if (x.max) return x.max;
+  const peak = Math.max(...hist.filter(v => v != null), 0);
+  const step = peak > 1000 ? 100 : peak > 10 ? 10 : 1;
+  return Math.max(x.min || 0, Math.ceil(peak * 1.05 / step) * step);
+}
+function tileHTML(hw, x) {
+  const hist = HIST[hw.id + x.k] || [];
+  const max = scaleMax(x, hist) || 1;
+  const frac = Math.min((x.v || 0) / max, 1);
+  const off = ((HMAX - hist.length) / (HMAX - 1)) * 300;
+  const line = hist.map((v, i) => `${(off + i / (HMAX - 1) * 300).toFixed(1)},${(100 - Math.min((v || 0) / max, 1) * 98 - 1).toFixed(1)}`).join(' ');
+  const area = hist.length ? `${off.toFixed(1)},100 ${line} 300,100` : '';
+  return `<div class="mtile"><h4>${x.label}</h4><div class="mbody">
+    <div class="mring"><svg viewBox="0 0 200 200">
+      <circle cx="100" cy="100" r="88" fill="none" stroke="#1b1b24" stroke-width="12" stroke-linecap="round" stroke-dasharray="${ARC} ${C}"/>
+      <circle cx="100" cy="100" r="88" fill="none" stroke="url(#grad)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${ARC} ${C}" stroke-dashoffset="${ARC * (1 - frac)}"/></svg>
+      <div class="mv">${fmt(x.v, x.dec || 0)}<small>${x.unit}</small></div></div>
+    <div class="axis"><span>${max}${x.unit}</span><span>${Number.isInteger(max / 2) ? max / 2 : (max / 2).toFixed(1)}${x.unit}</span><span>0${x.unit}</span></div>
+    <svg class="graph" viewBox="0 0 300 100" preserveAspectRatio="none">
+      <line x1="0" y1="1" x2="300" y2="1"/><line x1="0" y1="50" x2="300" y2="50"/><line x1="0" y1="99" x2="300" y2="99"/>
+      ${area ? `<polygon points="${area}"/><polyline points="${line}"/>` : ''}</svg>
+  </div></div>`;
+}
+
+/* ---------- Detailseite ---------- */
+let openId = null, openedAt = 0;
+const DETAIL_TIMEOUT = 120;   // Sekunden ohne Berührung -> zurück zur Übersicht
+const GROUPS = ['temp', 'load', 'clock', 'power', 'volt', 'current', 'fan', 'control', 'data', 'rate', 'level', 'freq', 'other'];
+const DEC = { volt: 3, power: 1, data: 1, current: 2, other: 1 };
+function fmtSensor(s, t) {
+  if (s.value == null) return '--';
+  if (s.unit === 'B/s') {
+    const v = s.value;
+    return v >= 1048576 ? fmt(v / 1048576, 1) + ' MB/s' : v >= 1024 ? fmt(v / 1024, 0) + ' KB/s' : fmt(v, 0) + ' B/s';
+  }
+  return fmt(s.value, s.unit === 'MB' ? 0 : (DEC[t] ?? 0)) + (s.unit ? ' ' + s.unit : '');
+}
+function infoPairs(hw, m) {
+  const rows = [[t('i_model'), hw.name]];
+  if (hw === m.cpu) { const v = cpuVals(hw); rows.push([t('i_freq'), fmt(v.clock) + ' MHz'], [t('i_power'), fmt(v.power) + ' W']); }
+  else if (hw === m.gpu) {
+    const v = gpuVals(hw);
+    rows.push([t('i_freq'), fmt(v.clock) + ' MHz'], [t('i_power'), fmt(v.power) + ' W'], [t('i_vram'), fmt(v.vramUsed, 1) + ' GB']);
+  } else if (hw.kind === 'drive') {
+    const v = driveVals(hw);
+    rows.push([t('i_used'), fmt(v.used) + ' %'], [t('i_temp'), fmt(v.temp) + ' °C']);
+  } else if (hw.kind === 'nic') {
+    const v = netVals(hw);
+    rows.push([t('i_down'), fmtRate(v.down)], [t('i_up'), fmtRate(v.up)],
+      [t('i_totDown'), fmt(v.totDown, 2) + ' GB'], [t('i_totUp'), fmt(v.totUp, 2) + ' GB']);
+  }
+  Object.entries(hw.specs).forEach(([k, v]) => rows.push([specLabel(k), specValue(k, v)]));
+  return rows;
+}
+const infoRows = (hw, m) => infoPairs(hw, m).map(([k, v]) => `<b>${esc(k)}</b><span>${esc(v)}</span>`).join('');
+function renderDetail(m) {
+  const hw = hws.find(h => h.id === openId);
+  if (!hw) return show(mainView());
+  if ((Date.now() - openedAt) / 1000 > DETAIL_TIMEOUT) return show('vOverview');
+  $('dname').textContent = hw === m.cpu ? t('dCpu') : hw === m.gpu ? t('dGpu') : hw.kind === 'drive' ? t('dDrive') : hw.kind === 'nic' ? t('dNet') : hw.name;
+  const th = curTheme();
+  $('pOverOrig').style.display = th === 'original' ? '' : 'none';
+  $('pOverTheme').style.display = th === 'original' ? 'none' : '';
+  if (th === 'original') {
+    $('info').innerHTML = infoRows(hw, m);
+    $('mgrid').innerHTML = metrics(hw, m).map(x => tileHTML(hw, x)).join('');
+  } else {
+    const fn = th === 'tiles' ? detTiles : th === 'minimal' ? detMin : detTerm;   // termlive nutzt detTerm
+    $('pOverTheme').innerHTML = fn(hw, m, metrics(hw, m), infoPairs(hw, m));
+  }
+  $('groups').innerHTML = GROUPS.map(gt => {
+    const list = hw.sensors.filter(s => s.type === gt && s.value != null);
+    if (!list.length) return '';
+    return `<div class="tile"><h3>${t('g_' + gt).toUpperCase()}</h3>` + list.map(s => {
+      const bar = (gt === 'load' || gt === 'control' || gt === 'level') ? `<div class="mini"><i style="width:${Math.min(Math.max(s.value, 0), 100)}%"></i></div>` : '';
+      return `<div class="row"><span>${esc(s.type === 'fan' ? fanName(s) : s.name)}</span><b>${fmtSensor(s, gt)}</b></div>${bar}`;
+    }).join('') + '</div>';
+  }).join('');
+}
+function showTab(id) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === id));
+  document.querySelectorAll('#vDetail .pane').forEach(p => p.classList.toggle('hidden', p.id !== id));
+}
+function openDetail(id) {
+  if (!id || !model) return;
+  openId = id; openedAt = Date.now();
+  showTab('pOver');
+  renderDetail(model);
+  show('vDetail');
+}
+$('cpuG').addEventListener('click', () => model && model.cpu && openDetail(model.cpu.id));
+$('gpuG').addEventListener('click', () => model && model.gpu && openDetail(model.gpu.id));
+$('netTile').addEventListener('click', () => { const n = model && nic(model); if (n) openDetail(n.id); });
+$('drives').addEventListener('click', e => { const d = e.target.closest('[data-id]'); if (d) openDetail(d.dataset.id); });
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { showTab(t.dataset.tab); openedAt = Date.now(); }));
+document.addEventListener('touchstart', () => { openedAt = Date.now(); }, { passive: true });
+
+/* =====================================================================
+   Theme-Layouts: Kacheln, Minimal, Terminal – eigene Übersicht + Detailseiten
+   ===================================================================== */
+const curTheme = () => { const v = pref('theme', 'original'); return ['original', 'tiles', 'minimal', 'terminal', 'termlive'].includes(v) ? v : 'original'; };
+const isTerm = () => curTheme() === 'terminal' || curTheme() === 'termlive';
+const OV_VIEW = { original: 'vOverview', tiles: 'vOvTiles', minimal: 'vOvMin', terminal: 'vOvTerm', termlive: 'vOvTerm' };
+const SPARK = '▁▂▃▄▅▆▇█';
+const hist = key => HIST[key] || [];
+function sparkSVG(key, max) {
+  const a = hist(key);
+  if (!a.length) return '<svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none"></svg>';
+  const mx = max || Math.max(1, ...a.filter(v => v != null));
+  const off = (HMAX - a.length) / (HMAX - 1) * 100;
+  const pts = a.map((v, i) => `${(off + i / (HMAX - 1) * 100).toFixed(1)},${(29 - Math.min((v || 0) / mx, 1) * 27).toFixed(1)}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none"><polygon points="${off.toFixed(1)},30 ${pts} 100,30"/><polyline points="${pts}"/></svg>`;
+}
+function sparkTxt(key, max, n = 30) {
+  const a = hist(key).slice(-n);
+  if (!a.length) return '';
+  const mx = max || Math.max(1, ...a.filter(v => v != null));
+  return a.map(v => SPARK[Math.min(7, Math.round(Math.min((v || 0) / mx, 1) * 7))]).join('');
+}
+const barTxt = (pct, n = 20) => { const k = Math.round(Math.min(Math.max(pct || 0, 0), 100) / 100 * n); return '█'.repeat(k) + '░'.repeat(n - k); };
+const lpad = (s, n) => String(s).padStart(n, ' ');
+const dots = (s, n) => s + (s.length < n ? ' ' + '.'.repeat(n - s.length - 1) : '');
+function miniRing(load, hot) {
+  const frac = Math.min(Math.max(load || 0, 0), 100) / 100;
+  return `<svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="88" fill="none" stroke="#1b1b24" stroke-width="14" stroke-linecap="round" stroke-dasharray="${ARC} ${C}"/>
+    <circle cx="100" cy="100" r="88" fill="none" stroke="${hot ? 'var(--hot)' : 'url(#grad)'}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${ARC} ${C}" stroke-dashoffset="${ARC * (1 - frac)}"/></svg>`;
+}
+function ovData(m) {
+  const c = cpuVals(m.cpu), g = gpuVals(m.gpu), cf = cpuFan(m), n = nic(m), nv = netVals(n);
+  const used = toGB(find(m.ram, 'data', /^memory used$/i)), avail = toGB(find(m.ram, 'data', /^memory available$/i));
+  return { c, g, cf, n, nv, ramUsed: used, ramTotal: used != null && avail != null ? used + avail : null,
+    cpuX: cf ? [t('fan'), fmt(cf.value), 'RPM'] : [t('power'), fmt(c.power), 'W'], gpuX: [t('fan'), fmt(g.fan), 'RPM'],
+    fans: m.fans.filter(s => s !== cf && s.seen) };
+}
+const pct = (a, b) => a != null && b ? Math.min(a / b * 100, 100) : 0;
+
+/* ---------- Kacheln ---------- */
+function ovTiles(m) {
+  const d = ovData(m);
+  const hwCard = (kind, hw, v, hot, x) => `<div class="tc" data-open="${kind}">
+    <h3>${kind.toUpperCase()}<span>${esc(hw ? hw.name : t('notDetected'))}</span></h3>
+    <div class="tc-main"><div class="tc-ring">${miniRing(v.load, v.temp >= hot)}<div class="tc-rv">${fmt(v.load)}<small>%</small></div></div>
+      <div class="tc-stats"><div><span>${t('m_temp')}</span><b class="${v.temp >= hot ? 'hotc' : ''}">${fmt(v.temp)} °C</b></div>
+        <div><span>${t('clock')}</span><b>${fmt(v.clock)} MHz</b></div><div><span>${x[0]}</span><b>${x[1]} ${x[2]}</b></div></div></div>
+    ${hw ? sparkSVG(hw.id + 'temp', 100) : ''}</div>`;
+  return hwCard('cpu', m.cpu, d.c, L.cpu, d.cpuX) + hwCard('gpu', m.gpu, d.g, L.gpu, d.gpuX) + `
+  <div class="tc"><h3>RAM · VRAM</h3>
+    <div class="tc-lab">RAM</div><div class="tc-big">${fmt(d.ramUsed, 1)}<small>/ ${fmt(d.ramTotal, 0)} GB</small></div><div class="tc-bar"><i style="width:${pct(d.ramUsed, d.ramTotal)}%"></i></div>
+    <div class="tc-lab">VRAM</div><div class="tc-big">${fmt(d.g.vramUsed, 1)}<small>/ ${fmt(d.g.vramTotal, 0)} GB</small></div><div class="tc-bar"><i style="width:${pct(d.g.vramUsed, d.g.vramTotal)}%"></i></div>
+  </div>
+  <div class="tc" data-open="net"><h3>${t('net')}<span>${esc(d.n ? d.n.name : '')}</span></h3>
+    <div class="tc-lab">↓ DOWNLOAD</div><div class="tc-big">${fmtRate(d.nv.down)}</div>
+    <div class="tc-lab">↑ UPLOAD</div><div class="tc-big">${fmtRate(d.nv.up)}</div>
+    <div style="flex:1"></div>${d.n ? sparkSVG(d.n.id + 'down') : ''}</div>
+  <div class="tc"><h3>${t('fansH')}</h3><div class="tc-list">${d.fans.length ? d.fans.map(s =>
+    `<div class="row"><span>${esc(fanName(s))}</span><b>${fmt(s.value)} RPM</b></div>`).join('') : `<div class="row"><span>${t('noneFound')}</span></div>`}</div></div>
+  <div class="tc"><h3>${t('drivesH')}</h3><div class="tc-list">${m.drives.map(dr => { const v = driveVals(dr);
+    return `<div class="tc-drv" data-id="${esc(dr.id)}"><div class="row"><span>${esc(driveName(dr))}</span><b class="${v.temp >= L.drive ? 'hotc' : ''}">${fmt(v.temp)} °C</b></div>
+      <div class="tc-bar"><i style="width:${v.used || 0}%"></i></div></div>`; }).join('') || `<div class="row"><span>${t('noneFound')}</span></div>`}</div></div>`;
+}
+function detTiles(hw, m, mets, pairs) {
+  return `<div class="td-chips">${pairs.map(([k, v]) => `<span class="chip"><i>${esc(k)}</i>${esc(v)}</span>`).join('')}</div>
+  <div class="td-cards ${mets.length === 3 ? 'n3' : ''}">${mets.map(x => {
+    const max = scaleMax(x, hist(hw.id + x.k)) || 1;
+    return `<div class="td-card"><h4>${x.label}</h4><div class="td-v">${fmt(x.v, x.dec || 0)}<small>${x.unit}</small></div>
+      <div class="tc-bar"><i style="width:${Math.min((x.v || 0) / max, 1) * 100}%"></i></div>${sparkSVG(hw.id + x.k, max)}
+      <div class="td-ax"><span>0</span><span>${max} ${x.unit}</span></div></div>`;
+  }).join('')}</div>`;
+}
+
+/* ---------- Minimal ---------- */
+function ovMin(m) {
+  const d = ovData(m);
+  const row = (open, label, name, big, unit, sub, spark, hot) => `<div class="mr" ${open}>
+    <div class="mr-l"><b>${label}</b><span>${esc(name || '')}</span></div>
+    <div class="mr-v ${hot ? 'hotc' : ''}">${big}<small>${unit}</small></div>
+    <div class="mr-s">${sub}</div><div class="mr-g">${spark}</div></div>`;
+  const hwRow = (kind, hw, v, hot, x) => row(`data-open="${kind}"`, kind.toUpperCase(), hw ? hw.name : t('notDetected'), fmt(v.load), '%',
+    `<b class="${v.temp >= hot ? 'hotc' : ''}">${fmt(v.temp)} °C</b> · <b>${fmt(v.clock)}</b> MHz · ${x[0]} <b>${x[1]}</b> ${x[2]}`,
+    hw ? sparkSVG(hw.id + 'load', 100) : '', false);
+  return hwRow('cpu', m.cpu, d.c, L.cpu, d.cpuX) + hwRow('gpu', m.gpu, d.g, L.gpu, d.gpuX)
+    + row('', 'RAM', '', fmt(d.ramUsed, 1), 'GB', `/ <b>${fmt(d.ramTotal, 0)}</b> GB · VRAM <b>${fmt(d.g.vramUsed, 1)}</b> / ${fmt(d.g.vramTotal, 0)} GB`, '', false)
+    + row('data-open="net"', t('net'), d.n ? d.n.name : '', fmtRate(d.nv.down), '', `↑ <b>${fmtRate(d.nv.up)}</b>`, d.n ? sparkSVG(d.n.id + 'down') : '', false)
+    + row('', t('drivesH'), '', String(m.drives.length), '', m.drives.map(dr => { const v = driveVals(dr);
+        return `<span data-id="${esc(dr.id)}" style="cursor:pointer"><b>${esc(letter(dr) || dr.name)}</b> ${fmt(v.used)}% · <b class="${v.temp >= L.drive ? 'hotc' : ''}">${fmt(v.temp)}°</b></span>`; }).join('&nbsp;&nbsp;&nbsp;'), '', false)
+    + row('', t('fansH'), '', String(d.fans.length), '', d.fans.map(s => `${esc(fanName(s))} <b>${fmt(s.value)}</b>`).join(' · ') + (d.fans.length ? ' RPM' : ''), '', false);
+}
+function detMin(hw, m, mets, pairs) {
+  return `<div>${mets.map(x => {
+    const max = scaleMax(x, hist(hw.id + x.k)) || 1;
+    return `<div class="md-row"><span class="md-l">${x.label}</span><span class="md-v">${fmt(x.v, x.dec || 0)}<small>${x.unit}</small></span>${sparkSVG(hw.id + x.k, max)}</div>`;
+  }).join('')}</div><div class="md-specs">${pairs.map(([k, v]) => `<div><span>${esc(k)}</span>${esc(v)}</div>`).join('')}</div>`;
+}
+
+/* ---------- Terminal ---------- */
+function ovTerm(m) {
+  const d = ovData(m), now = new Date();
+  const time = now.toLocaleTimeString(lang() === 'de' ? 'de-DE' : 'en-GB');
+  const hwBlk = (tag, kind, hw, v, hot, x) => { const hc = v.temp != null && v.temp >= hot ? 'thot' : '';
+    return `<div class="blk" data-open="${kind}"><div><span class="th">[${tag}]</span> ${esc(hw ? hw.name : t('notDetected'))}</div>`
+      + `<div>      load <span class="tp">${barTxt(v.load, 24)}</span> ${lpad(fmt(v.load), 3)}%   temp <span class="${hc}">${lpad(fmt(v.temp), 3)}°C</span>   clk ${lpad(fmt(v.clock), 4)} MHz   ${esc(x[0].toLowerCase())} ${x[1]} ${x[2]}</div>`
+      + `<div class="td">      hist ${hw ? sparkTxt(hw.id + 'load', 100, 40) : ''}</div></div>`; };
+  const drives = m.drives.map((dr, i) => { const v = driveVals(dr);
+    return `<div class="blk" data-id="${esc(dr.id)}">${i === 0 ? '<span class="th">[DSK]</span>' : '     '} ${esc((letter(dr) || '--').padEnd(3))} <span class="tp">${barTxt(v.used, 16)}</span> ${lpad(fmt(v.used), 3)}%   <span class="${v.temp >= L.drive ? 'thot' : ''}">${lpad(fmt(v.temp), 3)}°C</span>   <span class="td">${esc(dr.name)}</span></div>`; }).join('');
+  return `<div><span class="tp">${esc(termUser())}@${esc(inventory ? inventory.pc : 'pc')}</span>:<span class="th">~</span>$ specmon --live      <span class="td">${time}</span></div>`
+    + `<div class="td">${'─'.repeat(78)}</div>`
+    + hwBlk('CPU', 'cpu', m.cpu, d.c, L.cpu, d.cpuX) + hwBlk('GPU', 'gpu', m.gpu, d.g, L.gpu, d.gpuX)
+    + `<div><span class="th">[MEM]</span> ram  ${lpad(fmt(d.ramUsed, 1), 5)}/${fmt(d.ramTotal, 0)} GB <span class="tp">${barTxt(pct(d.ramUsed, d.ramTotal), 20)}</span>   vram ${lpad(fmt(d.g.vramUsed, 1), 5)}/${fmt(d.g.vramTotal, 0)} GB <span class="tp">${barTxt(pct(d.g.vramUsed, d.g.vramTotal), 12)}</span></div>`
+    + `<div class="blk" data-open="net"><span class="th">[NET]</span> ↓ ${lpad(fmtRate(d.nv.down), 10)}   ↑ ${lpad(fmtRate(d.nv.up), 10)}   <span class="td">${d.n ? sparkTxt(d.n.id + 'down', 0, 40) : ''}</span></div>`
+    + `<div><span class="th">[FAN]</span> ${d.fans.map(s => esc(fanName(s).toLowerCase()) + ' ' + fmt(s.value)).join('   ') || t('noneFound')}${d.fans.length ? ' rpm' : ''}</div>`
+    + drives
+    + `<div class="td">${'─'.repeat(78)}</div><div id="termLive">${liveHTML()}</div>`;
+}
+function detTerm(hw, m, mets, pairs) {
+  const title = hw === m.cpu ? 'CPU' : hw === m.gpu ? 'GPU' : hw.kind === 'drive' ? 'DSK' : hw.kind === 'nic' ? 'NET' : 'HW';
+  const lines = [`<span class="th">== ${title} :: ${esc(hw.name)} ==</span>`, ''];
+  mets.forEach(x => {
+    const max = scaleMax(x, hist(hw.id + x.k)) || 1;
+    lines.push(`${esc(dots(x.label.toLowerCase(), 22))} <span class="tp">[${barTxt(Math.min((x.v || 0) / max, 1) * 100, 20)}]</span> ${lpad(fmt(x.v, x.dec || 0), 7)} ${esc(x.unit).padEnd(6)}  <span class="td">${sparkTxt(hw.id + x.k, max, 24)}</span>`);
+  });
+  lines.push('', '<span class="th">-- specs --</span>');
+  pairs.forEach(([k, v]) => lines.push(`${esc(dots(String(k).toLowerCase(), 22))} ${esc(v)}`));
+  lines.push('', '<span class="tp">$</span> <span class="cursor">█</span>');
+  return `<div class="term">${lines.map(l => `<div>${l || '&nbsp;'}</div>`).join('')}</div>`;
+}
+
+
+/* ---------- Terminal Live: Befehle, die sich von selbst tippen ---------- */
+const termUser = () => pref('termUser') || (inventory && inventory.user) || 'user';
+let live = null, liveTimer = null, connectedAt = 0, pingWait = null;
+function liveHTML() {
+  if (curTheme() !== 'termlive' || !live) return '<span class="tp">$</span> <span class="cursor">█</span>';
+  const typed = live.cmd.slice(0, live.pos);
+  const typing = live.pos < live.cmd.length;
+  return `<div><span class="tp">$</span> ${esc(typed)}${typing ? '<span class="cursor">█</span>' : ''}</div>`
+    + live.out.map(l => `<div class="${l.c || ''}">${esc(l.t)}</div>`).join('')
+    + (!typing && live.done ? '<div><span class="tp">$</span> <span class="cursor">█</span></div>' : '');
+}
+function paintLive() { const el = $('termLive'); if (el) el.innerHTML = liveHTML(); }
+/** echte Antwortzeit zum PC (der Server antwortet auf "ping" mit "pong") */
+function measurePing() {
+  return new Promise(res => {
+    if (!ws || ws.readyState !== 1) return res(null);
+    const t0 = performance.now();
+    const to = setTimeout(() => { pingWait = null; res(null); }, 2000);
+    pingWait = () => { clearTimeout(to); pingWait = null; res(Math.max(1, Math.round(performance.now() - t0))); };
+    ws.send(JSON.stringify({ type: 'ping' }));
+  });
+}
+function dur(ms) { const m = Math.floor(ms / 60000), h = Math.floor(m / 60); return h ? `${h}h ${m % 60}m` : `${m}m ${Math.floor(ms / 1000) % 60}s`; }
+const LIVE_CMDS = [
+  { cmd: () => 'whoami', out: () => [{ t: termUser() }] },
+  { cmd: () => 'sensors --cpu', out: m => { const c = cpuVals(m.cpu); return [{ t: `${m.cpu ? m.cpu.name : 'cpu'}` , c: 'td' },
+      { t: `temp ${fmt(c.temp)}°C   load ${fmt(c.load)}%   clk ${fmt(c.clock)} MHz   pwr ${fmt(c.power)} W`, c: c.temp >= L.cpu ? 'thot' : '' }]; } },
+  { cmd: () => 'gpu-stat', out: m => { const g = gpuVals(m.gpu); return [{ t: `${m.gpu ? m.gpu.name : 'gpu'}`, c: 'td' },
+      { t: `load ${fmt(g.load)}%   temp ${fmt(g.temp)}°C   clk ${fmt(g.clock)} MHz   vram ${fmt(g.vramUsed, 1)}/${fmt(g.vramTotal, 0)} GB`, c: g.temp >= L.gpu ? 'thot' : '' }]; } },
+  { cmd: () => 'df -h', out: m => m.drives.map(d => { const v = driveVals(d);
+      return { t: `${(letter(d) || '--').padEnd(3)} ${String(d.specs.capacity || d.specs['Kapazität'] || '').padEnd(8)} ${lpad(fmt(v.used), 3)}% used   ${fmt(v.temp)}°C` }; }) },
+  { cmd: () => 'fans', out: m => { const f = m.fans.filter(s => s.seen); return f.length ? f.map(s => ({ t: `${fanName(s).toLowerCase()}: ${fmt(s.value)} rpm` })) : [{ t: t('noneFound') }]; } },
+  { cmd: () => 'uptime', out: () => [{ t: `connected for ${dur(Date.now() - connectedAt)}` }] },
+  { cmd: () => `ping ${pref('host', 'pc')} -c 3`, ping: true },
+  { cmd: () => 'echo $THANKS', out: () => [{ t: Math.random() < .5 ? t('thx1') : t('thx2'), c: 'th' }], rare: true }
+];
+let lastCmd = -1;
+async function runLive() {
+  if (curTheme() !== 'termlive' || current !== 'vOverview' || !model || !connected) return;
+  // "Danke" nur ab und zu (etwa jedes 5. Mal), sonst ein zufälliger anderer Befehl
+  let i;
+  do { i = Math.random() < .18 ? LIVE_CMDS.length - 1 : Math.floor(Math.random() * (LIVE_CMDS.length - 1)); } while (i === lastCmd);
+  lastCmd = i;
+  const c = LIVE_CMDS[i];
+  live = { cmd: c.cmd(), pos: 0, out: [], done: false };
+  while (live && live.pos < live.cmd.length) { live.pos++; paintLive(); await new Promise(r => setTimeout(r, 55 + Math.random() * 70)); }
+  await new Promise(r => setTimeout(r, 350));
+  if (!live) return;
+  if (c.ping) {
+    for (let k = 0; k < 3 && live; k++) {
+      const ms = await measurePing();
+      live.out.push({ t: ms == null ? 'request timed out' : `reply from ${pref('host', 'pc')}: time=${ms} ms` });
+      paintLive();
+      await new Promise(r => setTimeout(r, 700));
+    }
+  } else if (model) { live.out = c.out(model); }
+  if (!live) return;
+  live.done = true; paintLive();
+  await new Promise(r => setTimeout(r, 8000));
+  live = null; paintLive();
+}
+function scheduleLive() { clearTimeout(liveTimer); liveTimer = setTimeout(() => { runLive().finally(scheduleLive); }, 30000); }
+scheduleLive();
+
+function renderThemeOverview(m) {
+  const th = curTheme();
+  if (th === 'tiles') $('ovTiles').innerHTML = ovTiles(m);
+  else if (th === 'minimal') $('ovMin').innerHTML = ovMin(m);
+  else if (th === 'terminal' || th === 'termlive') $('ovTerm').innerHTML = ovTerm(m);
+}
+['vOvTiles', 'vOvMin', 'vOvTerm'].forEach(id => $(id).addEventListener('click', e => {
+  if (e.target.closest('[data-go]')) return;
+  const di = e.target.closest('[data-id]');
+  if (di) return openDetail(di.dataset.id);
+  const o = e.target.closest('[data-open]');
+  if (!o || !model) return;
+  const k = o.dataset.open, hw = k === 'cpu' ? model.cpu : k === 'gpu' ? model.gpu : k === 'net' ? nic(model) : null;
+  if (hw) openDetail(hw.id);
+}));
+
+/* ---------- Verbindung ---------- */
+let ws = null, connected = false, lastData = 0, reconnectTimer = null, pairing = null;
+let autoFinding = false, lastAutoFind = 0;
+const appStart = Date.now();
+const conf = () => ({ host: pref('host'), port: +pref('port', '48800'), token: pref('token') });
+const paired = () => { const c = conf(); return !!(c.host && c.token); };
+
+function openWs(host, port, onOpen) {
+  try { if (ws) { ws.onclose = null; ws.close(); } } catch (e) {}
+  let s;
+  try { s = new WebSocket(`ws://${host}:${port}/ws`); } catch (e) { onDown(); return; }
+  ws = s;
+  s.onopen = () => onOpen(s);
+  s.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } handle(m); };
+  s.onclose = () => { if (ws !== s) return; ws = null; connected = false; onDown(); };
+  s.onerror = () => {};
+}
+function onDown() {
+  if (pairing) { $('codeMsg').textContent = t('noConn'); return; }
+  clearTimeout(reconnectTimer);
+  reconnectTimer = setTimeout(connect, 3000);
+}
+function connect() {
+  clearTimeout(reconnectTimer);
+  const c = conf();
+  if (!c.host || !c.token) return;
+  openWs(c.host, c.port, s => s.send(JSON.stringify({ type: 'hello', token: c.token, edition: EDITION })));
+}
+function handle(m) {
+  switch (m.type) {
+    case 'paired':
+      if (!pairing) break;
+      setPref('host', pairing.host); setPref('port', pairing.port); setPref('token', m.token); setPref('pcName', pairing.name || '');
+      pairing = null;
+      break;
+    case 'inventory':
+      if (!isOfficial(m)) { editionMismatch(); break; }   // Demo-Server: nicht verbinden, Kopplung verwerfen
+      onInventory(m);
+      if (m.pc) setPref('pcName', m.pc);   // für das automatische Wiederfinden
+      connectedAt = Date.now();
+      connected = true; lastData = Date.now();
+      call('setKeepScreenOn', true);
+      if (pref('offMode', 'clock') === 'off') call('wakeScreen');
+      if (current === 'vSetup' || current === 'vOffline') show('vOverview');
+      if (current === 'vOverview') renderOverview(model);
+      break;
+    case 'values':
+      onValues(m);
+      break;
+    case 'pong':
+      if (pingWait) pingWait();
+      break;
+    case 'error':
+      if (m.code === 'unpaired') { setPref('token', ''); try { ws.close(); } catch (e) {} startSetup(t('unpaired')); }
+      if (m.code === 'badcode') $('codeMsg').textContent = t('badCode');
+      if (m.code === 'edition') editionMismatch();
+      break;
+  }
+}
+// Wächter: kommen keine Daten mehr, ist der PC wohl aus
+setInterval(() => {
+  if (paired() && connected && Date.now() - lastData > 6000) { connected = false; try { ws && ws.close(); } catch (e) {} }
+  if (paired() && !connected && (current === 'vOverview' || current === 'vDetail')) {
+    show('vOffline');
+    if (pref('offMode', 'clock') === 'off') call('setKeepScreenOn', false);   // Handy darf ausgehen
+  }
+  updateClock();
+  checkAlerts();
+  // PC länger nicht erreichbar? Vielleicht hat er eine neue IP-Adresse -> im WLAN suchen
+  if (paired() && !connected && Date.now() - appStart > 10000 && Date.now() - lastData > 15000) autoFind();
+}, 1000);
+
+/** Gegenstelle ist keine offizielle Version: Verbindung trennen, nichts speichern */
+function editionMismatch() {
+  setPref('token', '');
+  connected = false;
+  try { ws && ws.close(); } catch (e) {}
+  startSetup(t('edition'));
+}
+
+/* ---------- Einrichtung / Koppeln ---------- */
+function startSetup(msg) {
+  show('vSetup');
+  $('setupMsg').textContent = msg || '';
+  backToFind();
+  search();
+}
+function search() {
+  $('pcList').innerHTML = '<div class="dim">' + t('searching') + '</div>';
+  if (B) call('discover'); else setTimeout(() => window.onDiscover('[]'), 600);
+}
+/** sucht den gekoppelten PC im WLAN und übernimmt eine neue IP-Adresse */
+function autoFind() {
+  if (!B || current === 'vSetup' || Date.now() - lastAutoFind < 30000) return;
+  lastAutoFind = Date.now(); autoFinding = true;
+  call('discover');
+}
+window.onDiscover = function (json) {
+  let list = [];
+  try { list = JSON.parse(json); } catch (e) {}
+  list = Array.isArray(list) ? list.filter(isOfficial) : [];   // nur offizielle Server anzeigen
+  if (autoFinding) {
+    autoFinding = false;
+    const want = pref('pcName');
+    const hit = list.find(p => want && p.pc === want) || (list.length === 1 ? list[0] : null);
+    if (hit && (hit.host !== pref('host') || String(hit.port || 48800) !== String(pref('port', '48800')))) {
+      setPref('host', hit.host); setPref('port', hit.port || 48800);
+      connect();
+    }
+    if (current !== 'vSetup') return;
+  }
+  $('pcList').innerHTML = list.length
+    ? list.map(p => `<button class="pc" data-host="${esc(p.host)}" data-port="${esc(p.port || 48800)}" data-name="${esc(p.pc)}">${esc(p.pc)}
+        <span>${esc(p.host)} · Server ${esc(p.version)}</span></button>`).join('')
+    : '<div class="dim">' + t('noPc') + '</div>';
+};
+$('pcList').addEventListener('click', e => {
+  const p = e.target.closest('.pc');
+  if (p) choosePc(p.dataset.host, +p.dataset.port, p.dataset.name);
+});
+$('btnSearch').addEventListener('click', search);
+$('btnManual').addEventListener('click', () => {
+  const ip = $('manualIp').value.trim();
+  if (ip) choosePc(ip, 48800, ip);
+});
+function choosePc(host, port, name) {
+  pairing = { host, port, name };
+  $('codeTitle').textContent = t('pairWith', String(name).toUpperCase());
+  $('codeMsg').textContent = '';
+  $('codeIn').value = '';
+  $('stepFind').classList.add('hidden');
+  $('stepCode').classList.remove('hidden');
+  openWs(host, port, () => {});
+}
+function backToFind() {
+  pairing = null;
+  $('stepCode').classList.add('hidden');
+  $('stepFind').classList.remove('hidden');
+}
+$('btnBack').addEventListener('click', () => { try { ws && ws.close(); } catch (e) {} backToFind(); });
+$('btnPair').addEventListener('click', () => {
+  const code = $('codeIn').value.replace(/\D/g, '');
+  if (code.length !== 6) { $('codeMsg').textContent = t('codeLen'); return; }
+  if (!ws || ws.readyState !== 1) { $('codeMsg').textContent = t('noConnYet'); openWs(pairing.host, pairing.port, () => {}); return; }
+  $('codeMsg').textContent = '';
+  ws.send(JSON.stringify({ type: 'pair', code, device: call('deviceName') || t('phone'), edition: EDITION }));
+});
+
+/* ---------- Warnungen ---------- */
+let alertOn = false, lastVibe = 0, battery = {};
+function checkAlerts() {
+  const msgs = [];
+  if (connected && model && pref('alerts', '1') === '1') {
+    const c = cpuVals(model.cpu), g = gpuVals(model.gpu);
+    if (c.temp != null && c.temp >= L.cpu) msgs.push(`CPU ${fmt(c.temp)} °C`);
+    if (g.temp != null && g.temp >= L.gpu) msgs.push(`GPU ${fmt(g.temp)} °C`);
+    model.drives.forEach(d => { const tt = driveVals(d).temp; if (tt != null && tt >= L.drive) msgs.push(`${letter(d) || d.name} ${fmt(tt)} °C`); });
+  }
+  if (battery.temp >= BATT_HOT) msgs.push(t('battAlert', fmt(battery.temp)));
+  const on = msgs.length > 0;
+  document.body.classList.toggle('alert', on);
+  $('alertMsg').textContent = '⚠ ' + msgs.join('  ·  ');
+  if (on && pref('vibrate', '1') === '1' && (!alertOn || Date.now() - lastVibe > 120000)) { call('vibrate', 600); lastVibe = Date.now(); }
+  alertOn = on;
+}
+function readBattery() { try { battery = JSON.parse(call('batteryInfo') || '{}'); } catch (e) { battery = {}; } }
+setInterval(readBattery, 30000);
+
+/* ---------- Nachtmodus ---------- */
+function nightActive() {
+  if (pref('night', 'off') === 'off') return false;
+  const d = new Date(), h = d.getHours() + d.getMinutes() / 60, from = num('nightFrom'), to = num('nightTo');
+  if (from === to) return false;
+  return from < to ? (h >= from && h < to) : (h >= from || h < to);
+}
+function applyBrightness() {
+  const br = +pref('bright', '-1');
+  call('setBrightness', nightActive() ? 0.01 : (br < 0 ? -1 : br / 100));
+}
+function applyNight() {
+  const on = nightActive();
+  $('nightDim').style.opacity = on ? (pref('night', 'off') === 'black' ? 1 : 0.55) : 0;
+  applyBrightness();
+}
+setInterval(applyNight, 30000);
+
+/* ---------- PC aus: Uhr ---------- */
+function updateClock() {
+  if (current !== 'vOffline') return;
+  const d = new Date();
+  const clockMode = pref('offMode', 'clock') === 'clock';   // 'black' und 'off' zeigen nichts
+  $('offClock').style.visibility = clockMode ? 'visible' : 'hidden';
+  $('clock').textContent = d.toLocaleTimeString(lang() === 'de' ? 'de-DE' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
+  $('date').textContent = d.toLocaleDateString(lang() === 'de' ? 'de-DE' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+/* ---------- Aussehen ---------- */
+const ACCENTS = {
+  lila:   ['#9b5cff', '#c79bff', '#7a3cff', '#d4a8ff', 'rgba(155,92,255,.55)'],
+  blau:   ['#3d7bff', '#8fb3ff', '#2457d6', '#a9c4ff', 'rgba(61,123,255,.55)'],
+  cyan:   ['#19c3e6', '#8be3f3', '#0e94b0', '#a6eef9', 'rgba(25,195,230,.5)'],
+  gruen:  ['#2ecc71', '#8ee6b0', '#1f9d55', '#a8f0c4', 'rgba(46,204,113,.5)'],
+  orange: ['#ff8a3d', '#ffc199', '#e0661a', '#ffd2b3', 'rgba(255,138,61,.5)'],
+  rot:    ['#ff4d6a', '#ff9fb0', '#d6304d', '#ffb8c4', 'rgba(255,77,106,.55)']
+};
+const THEMES = ['original', 'tiles', 'minimal', 'terminal', 'termlive'];
+function applyTheme() {
+  const th = THEMES.includes(pref('theme', 'original')) ? pref('theme', 'original') : 'original';
+  THEMES.forEach(k => document.body.classList.toggle('theme-' + k, k === th));
+  if (th === 'termlive') document.body.classList.add('theme-terminal');   // Terminal Live = Terminal-Look + getippte Befehle
+}
+let bgUrl = '';
+function applyLook() {
+  applyTheme();
+  const a = ACCENTS[pref('accent', 'lila')] || ACCENTS.lila;
+  const st = document.documentElement.style;
+  st.setProperty('--accent', a[0]); st.setProperty('--accent2', a[1]); st.setProperty('--glow', a[4]);
+  $('g1').setAttribute('stop-color', a[2]); $('g2').setAttribute('stop-color', a[3]);
+  $('f1').setAttribute('stop-color', a[0]); $('f2').setAttribute('stop-color', a[0]);
+  $('bg').style.backgroundImage = bgUrl ? `url("${bgUrl}")` : 'none';
+  $('bgdim').style.opacity = bgUrl ? (+pref('bgDim', '70')) / 100 : 1;
+  applyNight();
+}
+window.onBackground = function (url) { bgUrl = url || ''; applyLook(); if (current === 'vSettings') renderSettings(); };
+
+// Einbrennschutz: alles wandert alle 2 Minuten ein paar Pixel
+setInterval(() => {
+  const on = pref('burn', '1') === '1';
+  const r = () => Math.round((Math.random() * 2 - 1) * 6);
+  $('shift').style.transform = on ? `translate(${r()}px, ${r()}px)` : 'none';
+}, 120000);
+
+/* ---------- Einstellungen ---------- */
+function openSettings() {
+  readBattery();
+  if (current !== 'vSettings') returnTo = current === 'vDetail' ? 'vOverview' : current;
+  renderSettings();
+  show('vSettings');
+}
+const stepper = (k, unit, min, max, wrap) => {
+  const v = num(k), txt = unit === 'h' ? String(v).padStart(2, '0') + ':00' : v + ' ' + unit;
+  const b = d => `<button class="btn" data-step="${k}" data-d="${d}" data-min="${min}" data-max="${max}" data-wrap="${wrap ? 1 : 0}">${d < 0 ? '−' : '+'}</button>`;
+  return `<div class="stepper">${b(-1)}<b>${txt}</b>${b(1)}</div>`;
+};
+const seg = (key, def, opts) => `<div class="seg">${opts.map(([v, l]) =>
+  `<button class="btn ${pref(key, def) === v ? 'on' : ''}" data-set="${key}" data-val="${v}">${l}</button>`).join('')}</div>`;
+
+function renderSettings() {
+  const fans = model ? model.fans.filter(s => s.seen) : [];
+  const chosenFan = pref('cpuFan', 'auto');
+  const names = JSON.parse(pref('fanNames', '{}'));
+  const can = call('canAutostart');
+  const bright = +pref('bright', '-1');
+  $('sets').innerHTML = `
+  <div class="tile"><h3>${t('s_look')}</h3>
+    <div class="opt"><span>${t('s_theme')}</span>${seg('theme', 'original', THEMES.map(k => [k, t('th_' + k)]))}</div>
+    ${isTerm() ? `<div class="opt"><span>${t('s_termUser')}</span><input type="text" data-text="termUser" placeholder="${esc((inventory && inventory.user) || 'user')}" value="${esc(pref('termUser', ''))}"></div>` : ''}
+    <div class="opt"><span>${t('s_bg')}</span><div class="seg">
+      <button class="btn" data-act="pickBg">${t('s_pick')}</button>${bgUrl ? `<button class="btn" data-act="clearBg">${t('s_remove')}</button>` : ''}</div></div>
+    ${bgUrl ? `<div class="opt"><span>${t('s_dim')}</span><input type="range" min="0" max="95" value="${pref('bgDim', '70')}" data-range="bgDim"></div>` : ''}
+    <div class="opt"><span>${t('s_accent')}</span><div class="sw">${Object.entries(ACCENTS).map(([k, a]) =>
+      `<i class="${pref('accent', 'lila') === k ? 'on' : ''}" style="background:${a[0]}" data-set="accent" data-val="${k}"></i>`).join('')}</div></div>
+    <div class="opt"><span>${t('s_bright')}</span><div class="seg">
+      <button class="btn ${bright < 0 ? 'on' : ''}" data-set="bright" data-val="-1">${t('s_system')}</button>
+      <input type="range" min="5" max="100" value="${bright < 0 ? 60 : bright}" data-range="bright"></div></div>
+  </div>
+
+  <div class="tile"><h3>${t('s_langH')}</h3>
+    <div class="opt"><span>${t('s_lang')}</span>${seg('lang', lang(), [['de', 'Deutsch'], ['en', 'English']])}</div>
+  </div>
+
+  <div class="tile"><h3>${t('s_offH')}</h3>
+    <div class="opt"><span>${t('s_display')}</span>${seg('offMode', 'clock', [['clock', t('s_clock')], ['black', t('s_black')], ['off', t('s_screenOff')]])}</div>
+    <div class="opt"><span>${t('s_burn')}</span>${seg('burn', '1', [['1', t('on')], ['0', t('off')]])}</div>
+    <div class="note">${t('s_offNote')}</div>
+  </div>
+
+  <div class="tile"><h3>${t('s_alertH')}</h3>
+    <div class="opt"><span>${t('s_alerts')}</span>${seg('alerts', '1', [['1', t('on')], ['0', t('off')]])}</div>
+    <div class="opt"><span>${t('s_cpuFrom')}</span>${stepper('limCpu', '°C', 50, 105)}</div>
+    <div class="opt"><span>${t('s_gpuFrom')}</span>${stepper('limGpu', '°C', 50, 110)}</div>
+    <div class="opt"><span>${t('s_drvFrom')}</span>${stepper('limDrive', '°C', 35, 80)}</div>
+    <div class="opt"><span>${t('s_vibrate')}</span>${seg('vibrate', '1', [['1', t('on')], ['0', t('off')]])}</div>
+    <div class="note">${t('s_alertNote')}</div>
+  </div>
+
+  <div class="tile"><h3>${t('s_nightH')}</h3>
+    <div class="opt"><span>${t('s_night')}</span>${seg('night', 'off', [['off', t('off')], ['dim', t('s_dimmed')], ['black', t('s_black')]])}</div>
+    <div class="opt"><span>${t('s_from')}</span>${stepper('nightFrom', 'h', 0, 23, true)}</div>
+    <div class="opt"><span>${t('s_to')}</span>${stepper('nightTo', 'h', 0, 23, true)}</div>
+    <div class="note">${t('s_nightNote')}</div>
+  </div>
+
+  <div class="tile"><h3>${t('s_battH')}</h3>
+    <div class="opt"><span>${t('s_level')}</span><b>${battery.level >= 0 ? battery.level + ' %' : '–'}</b></div>
+    <div class="opt"><span>${t('s_temp')}</span><b class="${battery.temp >= BATT_HOT ? 'hotc' : battery.temp >= BATT_HOT - 5 ? 'warm' : ''}">${battery.temp > -100 ? fmt(battery.temp, 1) + ' °C' : '–'}</b></div>
+    <div class="opt"><span>${t('s_charging')}</span><b>${battery.plugged ? t('yes') : battery.plugged === false ? t('no') : '–'}</b></div>
+    <div class="note">${t('s_battNote', BATT_HOT)}</div>
+  </div>
+
+  <div class="tile"><h3>${t('s_fanH')}</h3>
+    <div class="opt"><span>${t('s_cpuFan')}</span>
+      <select data-select="cpuFan">
+        <option value="auto" ${chosenFan === 'auto' ? 'selected' : ''}>${t('s_auto')}</option>
+        <option value="none" ${chosenFan === 'none' ? 'selected' : ''}>${t('s_noneFan')}</option>
+        ${fans.map(s => `<option value="${esc(s.id)}" ${chosenFan === s.id ? 'selected' : ''}>${esc(fanName(s))} (${fmt(s.value)} RPM)</option>`).join('')}
+      </select></div>
+    ${fans.map(s => `<div class="opt"><span>${esc(s.name.replace(/^Fan #/i, t('s_header') + ' '))} · ${fmt(s.value)} RPM</span>
+      <input type="text" placeholder="${esc(fanName({ id: '', name: s.name }))}" value="${esc(names[s.id] || '')}" data-fanname="${esc(s.id)}"></div>`).join('')}
+    <div class="note">${t('s_fanNote')}</div>
+  </div>
+
+  <div class="tile"><h3>${t('s_connH')}</h3>
+    <div class="opt"><span>${t('s_pc')}</span><b>${esc(inventory ? inventory.pc : pref('pcName', '–'))}</b></div>
+    <div class="opt"><span>${t('s_addr')}</span><b>${esc(pref('host', '–'))}</b></div>
+    <div class="opt"><span>${t('s_status')}</span><b>${connected ? t('s_connected') : t('s_notConnected')}</b></div>
+    <div class="opt"><span>${t('s_pairing')}</span><button class="btn" data-act="unpair">${t('s_repair')}</button></div>
+  </div>
+
+  <div class="tile"><h3>${t('s_autoH')}</h3>
+    <div class="opt"><span>${t('s_autoStart')}</span>${seg('autostart', '0', [['1', t('on')], ['0', t('off')]])}</div>
+    ${pref('autostart', '0') === '1' && !can ? `<div class="opt"><span>${t('s_permMissing')}</span><button class="btn" data-act="allowAuto">${t('s_allow')}</button></div>
+      <div class="note">${t('s_autoNote')}</div>` : ''}
+  </div>
+
+  <div class="tile"><h3>${t('s_aboutH')}</h3>
+    <div class="about">
+      <b>Spec Monitor</b><br>
+      ${t('s_appVer')} <b>${esc(APP_VERSION)}</b><br>
+      ${t('s_srvVer')} <b>${esc(inventory ? inventory.serverVersion : '–')}</b><br>
+      ${t('s_publisher')} <b>${esc(PUBLISHER)}</b><br>
+      ${t('s_developer')} <b>${esc(t('developer'))}</b>
+    </div>
+    <div class="note">${t('s_updNote')}</div>
+  </div>`;
+}
+$('sets').addEventListener('click', e => {
+  const s = e.target.closest('[data-set]');
+  if (s) { setPref(s.dataset.set, s.dataset.val); applyLook(); if (s.dataset.set === 'lang') applyStatic(); if (model) renderOverview(model); renderSettings(); return; }
+  const st = e.target.closest('[data-step]');
+  if (st) {
+    const k = st.dataset.step, min = +st.dataset.min, max = +st.dataset.max;
+    let v = num(k) + (+st.dataset.d);
+    v = st.dataset.wrap === '1' ? ((v - min + (max - min + 1)) % (max - min + 1)) + min : Math.min(max, Math.max(min, v));
+    setPref(k, v); applyNight(); renderSettings(); return;
+  }
+  const a = e.target.closest('[data-act]');
+  if (!a) return;
+  switch (a.dataset.act) {
+    case 'pickBg': call('pickBackground'); break;
+    case 'clearBg': call('clearBackground'); bgUrl = ''; applyLook(); renderSettings(); break;
+    case 'allowAuto': call('openAutostartSettings'); break;
+    case 'unpair':
+      setPref('token', ''); connected = false; try { ws && ws.close(); } catch (x) {}
+      startSetup(''); break;
+  }
+});
+$('sets').addEventListener('input', e => {
+  const r = e.target.closest('[data-range]');
+  if (r) { setPref(r.dataset.range, r.value); applyLook(); }
+});
+$('sets').addEventListener('change', e => {
+  const sel = e.target.closest('[data-select]');
+  if (sel) { setPref(sel.dataset.select, sel.value); if (model) renderOverview(model); }
+  const tx = e.target.closest('[data-text]');
+  if (tx) setPref(tx.dataset.text, tx.value.trim());
+  const fn = e.target.closest('[data-fanname]');
+  if (fn) {
+    const names = JSON.parse(pref('fanNames', '{}'));
+    if (fn.value.trim()) names[fn.dataset.fanname] = fn.value.trim(); else delete names[fn.dataset.fanname];
+    setPref('fanNames', JSON.stringify(names));
+  }
+  if (e.target.closest('[data-range="bright"]')) renderSettings();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && current === 'vSettings') renderSettings(); });
+
+/* ---------- Start ---------- */
+bgUrl = call('getBackground') || '';
+readBattery();
+applyLook();
+applyStatic();
+function start() {
+  if (paired()) { show('vOffline'); updateClock(); connect(); if (pref('offMode', 'clock') === 'off') call('setKeepScreenOn', false); }
+  else startSetup('');
+}
+// Erster Start: Sprache wählen (vorausgewählt nach Handy-Sprache)
+document.querySelectorAll('[data-lang]').forEach(b => {
+  b.classList.toggle('primary', b.dataset.lang === lang());
+  b.addEventListener('click', () => { setPref('lang', b.dataset.lang); applyStatic(); start(); });
+});
+if (pref('lang')) start(); else show('vLang');
+
+// Schnittstelle für die Vorschau-Seite (in der App ohne Wirkung)
+window.__sm = { setPref, applyLook, applyStatic, show, openDetail, openSettings, nic,
+  touch() { openedAt = Date.now(); },
+  liveNow() { live = null; runLive(); },
+  get model() { return model; }, get current() { return current; },
+  rerender() { if (!model) return; if (current === 'vOverview') renderOverview(model); if (current === 'vDetail') renderDetail(model); if (current === 'vSettings') renderSettings(); } };
+</script>
+</body>
+</html>

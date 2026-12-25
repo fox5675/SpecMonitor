@@ -1,0 +1,100 @@
+﻿SPEC MONITOR – LICENSE
+======================
+
+Please read this license completely. You can accept it only after
+scrolling to the very end.
+
+
+PART 1 – SPEC MONITOR (MIT License)
+-----------------------------------
+
+Copyright (c) 2026 Fox (Fox-Tech)
+
+AI ASSISTANCE NOTICE
+Spec Monitor (server and app) was developed by Fox with the assistance
+of artificial intelligence (Claude by Anthropic). Parts of the source
+code, texts and documentation were created with the help of this AI.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice, the AI assistance notice and this
+permission notice shall be included in all copies or substantial
+portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+PART 2 – WHAT THIS PROGRAM DOES ON YOUR PC
+------------------------------------------
+
+So you know exactly what you are installing:
+
+- Spec Monitor Server reads hardware sensors (temperatures, load,
+  clock speeds, fans, drives, network) and sends these values to the
+  Spec Monitor app on your phone in your HOME NETWORK.
+- It runs with administrator rights, because reading the sensors
+  requires them.
+- It adds two Windows Firewall rules (TCP 48800, UDP 48801) that only
+  allow devices from your local network. The firewall stays switched on.
+- If you choose so, it starts automatically with Windows (Task
+  Scheduler).
+- A phone must be paired with a 6-digit code before it receives any
+  data. Nothing is sent to the internet, and no data is collected or
+  shared with Fox-Tech or anyone else.
+- Uninstalling removes the program, the firewall rules and the
+  autostart entry.
+
+
+PART 3 – THIRD-PARTY SOFTWARE
+-----------------------------
+
+Spec Monitor Server uses the following software by other authors.
+Their licenses continue to apply to their parts.
+
+LibreHardwareMonitorLib
+  Reads the hardware sensors.
+  License: Mozilla Public License 2.0 (MPL-2.0)
+  Source code: https://github.com/LibreHardwareMonitor/LibreHardwareMonitor
+  License text: https://www.mozilla.org/MPL/2.0/
+  This library is included unchanged in executable form. Its source
+  code is available at the address above.
+
+HidSharp (used by LibreHardwareMonitorLib)
+  License: Apache License 2.0
+  License text: https://www.apache.org/licenses/LICENSE-2.0
+
+.NET Runtime (Microsoft), including System.Management
+  License: MIT License
+  Source code: https://github.com/dotnet/runtime
+
+PawnIO (NOT included)
+  PawnIO is the driver that LibreHardwareMonitorLib uses for CPU
+  temperatures, clock speeds and motherboard fans. It is NOT part of
+  this installer and is NOT installed by it. You install it yourself
+  from the official website https://pawnio.eu if you choose to.
+  PawnIO is licensed under the GNU General Public License v2 (or later)
+  by its own author (namazso). Source: https://github.com/namazso/PawnIO
+  This setup only checks whether PawnIO is installed.
+
+
+PART 4 – NOTE ON THE LANGUAGE VERSIONS
+--------------------------------------
+
+This license is available in English and German. In case of any
+difference between the two versions, the English version applies.
+
+
+END OF LICENSE
+You have reached the end. You can now accept the license.

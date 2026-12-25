@@ -1,0 +1,40 @@
+# ==========================================================
+#  Spec Monitor – files that must NEVER be uploaded
+# ==========================================================
+
+# --- Signing keys (release APK) – keep only on your own drive! ---
+*.jks
+*.keystore
+keystore.properties
+
+# --- Personal / test data ---
+snapshot.json
+
+# --- Finished builds (offered as downloads under "Releases" instead) ---
+Setup/
+publish/
+*.exe
+*.apk
+*.aab
+*.msi
+
+# --- Visual Studio / .NET build output ---
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# --- Android Studio / Gradle ---
+.gradle/
+build/
+.idea/
+*.iml
+local.properties
+captures/
+.cxx/
+.externalNativeBuild/
+
+# --- Windows ---
+Thumbs.db
+Desktop.ini
